@@ -1,21 +1,51 @@
 # Dependencias
 node_modules/
+.pnp
+.pnp.js
 
 # Compilados
 dist/
+build/
+out/
 coverage/
+.nyc_output/
 *.tsbuildinfo
 
 # Entorno
 .env
 .env.local
 .env.*.local
+!.env.example
 
 # Logs
 logs/
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
 # Sistema
 .DS_Store
 Thumbs.db
+Desktop.ini
+
+# Editores
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+
+# Temporales
+tmp/
+temp/
+*.tmp
+
+# OpenCode (kit local del agente)
+.opencode/
+opencode.jsonc
+AGENTS.md
+
+# Issues locales de Dev 5
+docs/issues/
