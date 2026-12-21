@@ -41,4 +41,10 @@ describe('validateEnv', () => {
       validateEnv({ ...base, AUTH_MODE: 'nope' }, { useTestDefaults: false }),
     ).toThrow(/AUTH_MODE/);
   });
+
+  it('rechaza NODE_ENV invalido', () => {
+    expect(() =>
+      validateEnv({ ...base, NODE_ENV: 'staging' }, { useTestDefaults: false }),
+    ).toThrow(/NODE_ENV/);
+  });
 });

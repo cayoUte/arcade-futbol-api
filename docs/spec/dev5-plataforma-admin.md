@@ -1,51 +1,69 @@
-> Fuente: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Contenido sin cambios; solo se separó por archivo.
+> Base: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Adaptado al proyecto único NestJS 11 de este repositorio.
 
-## Dev 5 · Plataforma y administración (monorepo, packages/shared, apps/api admin)
+## Dev 5 · Plataforma y administración (proyecto único, `src/shared` y módulo `src/admin`)
 
-Dev 5 tiene dos papeles. Primero es la base de todos: monorepo, configuración común, contratos y guards, que debe entregar en los primeros dos días. Después es dueño del panel de administración de la API, el seed, las pruebas de extremo a extremo y la integración final.
+Dev 5 tiene dos papeles. Primero es la base de todos: proyecto único, configuración común, contratos y guards, que debe entregar en los primeros dos días. Después es dueño del panel de administración de la API, el seed, las pruebas de extremo a extremo y la integración final.
+
+No hay monorepo, workspaces, `apps/` ni `packages/`: todo vive en `src/` con un solo `package.json` raíz. Donde las secciones de otros devs digan `apps/auth`, `apps/api` o `packages/shared`, se traduce a módulos en `src/` y a `src/shared/`.
 
 ### Orden obligatorio de la semana 1
 
 | Plazo | Entrega | Quién espera |
 | --- | --- | --- |
-| Día 1 | Monorepo con `npm install` funcionando y los dos proyectos Nest compilando | Todos |
-| Día 2 | `packages/shared` con contrato, `JwtPayload`, interfaces, stubs y `DevAuthGuard` | Dev 2, 3 y 4 |
+| Día 1 | Proyecto único con `npm install` funcionando y `npm run build` compilando | Todos |
+| Día 2 | `src/shared` con contrato, `JwtPayload`, interfaces, stubs y `DevAuthGuard` | Dev 2, 3 y 4 |
 | Día 2 | `ConfigModule`, `DataSource` de TypeORM y conexión a Mongoose | Todos |
 | Día 3 | README de entorno local sin Docker | Todos |
 
 Hasta que llegue cada entrega, los demás escriben entidades, DTO y servicios en su carpeta, que no la necesitan.
 
-### Monorepo
+### Proyecto único
 
 ```text
 /
-  package.json              // workspaces: apps/*, packages/*
-  tsconfig.base.json
-  apps/auth/                // Dev 1
-  apps/api/                 // Dev 2, 3, 4, 5
-  packages/shared/          // Dev 5
-  packages/db/              // migraciones y seed global
+  package.json              // único package.json, sin workspaces
+  tsconfig.json
+  tsconfig.build.json
+  nest-cli.json
+  src/
+    main.ts                 // prefijo global /api, CORS y puerto 3000
+    app.module.ts           // config, bases, pipe, interceptor y filtro
+    shared/                 // Dev 5: contratos, interfaces, tokens, stubs y guards
+    auth/                   // Dev 1
+    matches/                // Dev 2
+    seasons/ stats/ rankings/ // Dev 3
+    profile/ ...            // Dev 4
+    admin/                  // Dev 5
+    database/
+      migrations/app/
+      migrations/auth/
+      cli.ts
+      data-source.ts
+  test/
   docs/
   .env.example
 ```
 
-Scripts en la raíz: `start:auth`, `start:api`, `migration:generate`, `migration:run`, `migration:revert`, `seed`, `test`, `lint`.
+Scripts en la raíz: `build`, `start`, `start:dev`, `start:prod`, `lint`, `test`, `test:e2e`, `migration:generate`, `migration:run`, `migration:revert`, `seed`. No existen `start:auth` ni `start:api`: hay un solo servicio en 3000. `keys:generate` (par RSA de desarrollo de Dev 1) se añade en D5-05; `migration:generate` se completa en D5-07, `seed` en D5-10 y `migration:revert` debe cubrir `app` y `auth` en D5-13.
 
 ### Configuración común
 
-- `ConfigModule.forRoot` con validación `class-validator` de variables: `DATABASE_URL`, `MONGO_URL`, `JWKS_URL`, `AUTH_MODE` (`dev` o `jwt`), `ALLOWED_ORIGIN`, `COOKIE_SECURE`.
-- Dos `DataSource` de TypeORM, uno por servicio, con `schema` distinto y usuario de base de datos propio (`auth_user` solo escribe en `auth`; `app_user` solo escribe en `app`).
-- Migraciones: un directorio por esquema; el nombre lleva prefijo de dev (`1710000000000-D2-CreateMatches.ts`) para evitar choques.
+- `ConfigModule.forRoot` global con validación `class-validator` en `src/config/env.validation.ts`:
+  - Obligatorias: `DATABASE_URL`, `MONGO_URL`, `JWKS_URL`.
+  - Opcionales: `DATABASE_URL_AUTH` (si falta usa `DATABASE_URL`; conviene definirla para el usuario `auth_user`), `AUTH_MODE` (`dev` por defecto o `jwt`), `ALLOWED_ORIGIN` (orígenes separados por coma), `COOKIE_SECURE` (`false` por defecto), `PORT` (3000 por defecto), `ADMIN_SEED_PASSWORD` (obligatoria para el seed) y `NODE_ENV` (`development` habilita `DevAuthGuard`; `.env.example` lo fija).
+  - Las claves RSA `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY` de Dev 1 se documentan en `.env.example` al implementar D5-05.
+- Dos `DataSource` de TypeORM con nombre (`app` y `auth`) dentro del mismo proceso, con `schema` distinto y usuario de base de datos propio (`auth_user` solo escribe en `auth`; `app_user` solo escribe en `app`).
+- Migraciones: un directorio por esquema en `src/database/migrations/`; el nombre lleva prefijo de dev (`1710000000000-D2-CreateMatches.ts`) para evitar choques.
 - Filtro global de excepciones con el formato `{ statusCode, error, message, path, timestamp }`.
 
 ### Autenticación dentro de la API
 
 - `JwtAuthGuard`: valida firma RS256 con la clave pública obtenida de `JWKS_URL` (`jwks-rsa`, caché y límite de peticiones), comprueba `exp` y adjunta `JwtPayload` a la petición.
-- `PermissionsGuard` con el decorador `@RequirePermissions('matches.void')`: compara contra `payload.permissions`; devuelve 403 si falta alguno.
-- Con `AUTH_MODE=dev` se registra `DevAuthGuard` en lugar de `JwtAuthGuard`; ambos exponen `@CurrentUser()`.
-- `ThrottlerModule` global con límite razonable (por ejemplo 100 peticiones por minuto por IP).
+- `PermissionsGuard` con el decorador `@RequirePermissions('matches.void')`: compara contra `payload.permissions`; devuelve 403 si falta alguno. Los permisos válidos salen de `src/shared/auth/permissions.ts`.
+- Con `AUTH_MODE=dev` se registra `DevAuthGuard` en lugar de `JwtAuthGuard`; ambos exponen `@CurrentUser()`. `@Public()` (decorador en `src/shared/auth/`) marca las rutas sin token de acceso: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/password/reset`, `GET /api/.well-known/jwks.json` y `GET /api/health`; cada una aplica su propia validación (cookie o token de un solo uso). El resto requiere autenticación por defecto.
+- `ThrottlerModule` global con límite razonable (por ejemplo 100 peticiones por minuto por IP), registrado en D5-05.
 
-### Módulo admin (apps/api)
+### Módulo admin (`src/admin`)
 
 | Endpoint | Permiso | Función |
 | --- | --- | --- |
@@ -72,14 +90,15 @@ Scripts en la raíz: `start:auth`, `start:api`, `migration:generate`, `migration
 ### Seed y pruebas
 
 - `npm run seed` ejecuta, en orden: catálogos y permisos (Dev 1 y Dev 2), usuarios y roles, administrador con contraseña desde `ADMIN_SEED_PASSWORD`, temporada (Dev 3), perfiles y logros (Dev 4) y partidas (Dev 2). Debe ser idempotente.
-- Pruebas de extremo a extremo con Supertest levantando auth y API con bases de prueba reales: registro, login, iniciar, terminar, ranking, anulación y comprobación de que el ranking cambia.
+- Las pruebas unitarias (`*.spec.ts` junto al código, `npm test`) no requieren PostgreSQL ni MongoDB. En `NODE_ENV=test`, `DatabaseModule` no abre conexiones para sostener esa regla.
+- Pruebas de extremo a extremo con Supertest (`npm run test:e2e`) sobre el único servicio y bases de prueba reales: registro, login, iniciar, terminar, ranking, anulación y comprobación de que el ranking cambia. D5-12 habilitará las conexiones reales en los e2e con una bandera explícita (`DATABASE_ENABLED=true`), porque `NODE_ENV=test` se reserva para el modo sin bases de las unitarias.
 - Carga ligera: script que envía 20 `finish` simultáneos de usuarios distintos y confirma que no hay errores.
 
 ### Integración final (semana 3)
 
 1. Retirar los stubs de `StubsModule` y registrar las implementaciones reales de Dev 3 y Dev 4.
 2. Migración que crea las claves foráneas de `app.*.user_id` hacia `auth.users(id)`.
-3. Arrancar con `AUTH_MODE=jwt` y repetir las pruebas de extremo a extremo.
+3. Arrancar con `AUTH_MODE=jwt` y `NODE_ENV` distinto de `development`, y repetir las pruebas de extremo a extremo.
 4. Verificar los números del requisito: 18 tablas y 6 colecciones con datos (CA-15).
 
 ### Pruebas mínimas

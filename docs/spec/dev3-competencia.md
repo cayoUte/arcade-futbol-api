@@ -1,12 +1,12 @@
-> Fuente: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Contenido sin cambios; solo se separó por archivo.
+> Base: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Adaptado al proyecto único NestJS 11 de este repositorio.
 
-## Dev 3 · Competencia (apps/api, módulos seasons, stats y rankings)
+## Dev 3 · Competencia (módulos `src/seasons`, `src/stats` y `src/rankings`)
 
 Dev 3 es dueño de todo lo que se calcula a partir de partidas terminadas: temporadas, estadísticas personales, puntos y ranking, y el recálculo cuando una partida se anula.
 
 ### Dependencias de otros
 
-Solo packages/shared. Sus servicios reciben el `MatchClosedContext` y el `EntityManager` como parámetros, así que se prueban sin el módulo de partidas. Para sus pruebas inserta filas de `matches` con una fábrica de prueba propia (`MatchFactory`) y no importa nada de Dev 2.
+Solo `src/shared`. Sus servicios reciben el `MatchClosedContext` y el `EntityManager` como parámetros, así que se prueban sin el módulo de partidas. Para sus pruebas inserta filas de `matches` con una fábrica de prueba propia (`MatchFactory`) y no importa nada de Dev 2.
 
 ### Entidades (PostgreSQL `app`)
 
@@ -27,6 +27,8 @@ El índice único parcial se crea en la migración con SQL directo, porque TypeO
 | `PATCH /api/admin/seasons/:id` | Admin (`seasons.manage`) | Editar, activar o cerrar |
 | `GET /api/rankings` | Usuario | `?seasonId=&difficulty=&page=&limit=` |
 | `GET /api/me/stats` | Usuario | Estadísticas del usuario |
+
+El namespace `/api/admin` es compartido: `/api/admin/seasons` pertenece a Dev 3 y el resto de `/api/admin/*` (dashboard, partidas, anulación, actividad y encuesta) al módulo `src/admin` de Dev 5. Todos usan los guards globales y el permiso `seasons.manage` vive en `src/shared/auth/permissions.ts`.
 
 Los DTO de temporadas se derivan: `UpdateSeasonDto = PartialType(CreateSeasonDto)`; `ChangeSeasonStatusDto = PickType(CreateSeasonDto, [...])` más el estado.
 
@@ -57,7 +59,7 @@ Los DTO de temporadas se derivan: `UpdateSeasonDto = PartialType(CreateSeasonDto
 - Una tabla por temporada y dificultad. La temporada por defecto es la activa.
 - Orden: puntos descendente, luego `goal_diff`, luego `played` ascendente, luego `user_id` para un orden estable.
 - La respuesta incluye `position`, nombre visible, `played`, `points` y `goalDiff`. El correo no se expone nunca.
-- El nombre visible viene de `player_profiles`; para no depender de Dev 4, el servicio usa un `IDisplayNameResolver` de packages/shared (stub devuelve `"Jugador"`). En la integración se reemplaza por la implementación de Dev 4.
+- El nombre visible viene de `player_profiles`; para no depender de Dev 4, el servicio usa un `IDisplayNameResolver` de `src/shared` (stub devuelve `"Jugador"`). En la integración se reemplaza por la implementación de Dev 4.
 - Las partidas anuladas no cuentan, porque `revert` ya restó sus puntos.
 
 ### Qué entrega al resto

@@ -178,6 +178,7 @@ Copia `.env.example` a `.env`. La validación se hace al arrancar en `src/config
 | `DATABASE_URL_AUTH` | No | `DATABASE_URL` | `postgres://auth_user:auth_user@localhost:5432/arcade_futbol` | Conexión TypeORM del esquema `auth`; conviene definirla para respetar la separación de usuarios |
 | `MONGO_URL` | Sí | — | `mongodb://localhost:27017/arcade_futbol` | Conexión Mongoose |
 | `JWKS_URL` | Sí | — | `http://localhost:3000/api/.well-known/jwks.json` | Clave pública para validar JWT RS256 (D5-05) |
+| `NODE_ENV` | No | `development` en `.env.example` | `development` | Con `development` y `AUTH_MODE=dev` se habilita `DevAuthGuard`; en `test` no se abren conexiones a bases |
 | `AUTH_MODE` | No | `dev` | `dev` o `jwt` | `dev` usa `X-Dev-User`; `jwt` valida tokens reales |
 | `ALLOWED_ORIGIN` | No | — | `http://localhost:5173,http://localhost:5174` | Orígenes CORS permitidos (separados por coma); si falta, no se habilita CORS |
 | `COOKIE_SECURE` | No | `false` | `false` | Controla cookies seguras en desarrollo local sin HTTPS |
@@ -404,7 +405,7 @@ Valores documentados:
 - `MatchResult`: `win`, `draw`, `loss`.
 - `Dificultad`: `facil`, `normal`, `dificil`.
 - `ResultadoTiro`: `gol`, `atajado`, `desviado`.
-- `PERMISSIONS` (`src/shared/auth/permissions.ts`): `matches.play`, `matches.void`, `reports.read`, `audit.read`, `users.manage`, `roles.assign`. La matriz completa §11.5 se incorpora con el seed de D5-10.
+- `PERMISSIONS` (`src/shared/auth/permissions.ts`): `matches.play`, `matches.void`, `reports.read`, `audit.read`, `users.manage`, `roles.assign`, `seasons.manage`. La matriz completa §11.5 se incorpora con el seed de D5-10.
 
 Para paginar un endpoint, extiende o usa `PaginationQueryDto` (`page` desde 1, `limit` entre 1 y 100, por defecto 20) y responde con `PaginatedResponse<T>`:
 
@@ -624,7 +625,7 @@ Los módulos previstos por el spec (aún no implementados en este árbol) son:
 1. `npm install` termina sin errores con Node 20 LTS.
 2. PostgreSQL y MongoDB están iniciados (`pg_isready` y `mongosh --eval "db.runCommand({ ping: 1 })"`).
 3. Ejecutaste el SQL de preparación y existen `app_user`, `auth_user`, `arcade_futbol`, `app` y `auth`.
-4. `.env` existe y tiene `DATABASE_URL`, `DATABASE_URL_AUTH`, `MONGO_URL`, `JWKS_URL` y `AUTH_MODE`.
+4. `.env` existe y tiene `NODE_ENV`, `DATABASE_URL`, `DATABASE_URL_AUTH`, `MONGO_URL`, `JWKS_URL` y `AUTH_MODE`.
 5. `npm run build`, `npm run lint`, `npm test` y `npm run test:e2e` pasan.
 6. `npm run start:dev` levanta la API y `curl http://localhost:3000/api` devuelve `{"service":"api"}`.
 7. Cuando existan `activity_logs` y `auth_audit`, `getIndexes()` en `mongosh` muestra los índices TTL de 90 días (`expireAfterSeconds: 7776000`).

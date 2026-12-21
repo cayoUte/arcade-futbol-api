@@ -1,12 +1,12 @@
-> Fuente: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Contenido sin cambios; solo se separó por archivo.
+> Base: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Adaptado al proyecto único NestJS 11 de este repositorio.
 
-## Dev 2 · Partidas (apps/api, módulo matches)
+## Dev 2 · Partidas (módulo `src/matches`)
 
 Dev 2 es dueño del ciclo de vida de una partida: iniciarla, validar y cerrar su resultado, y consultar el historial. Es el módulo que orquesta a los de Dev 3 y Dev 4 mediante interfaces.
 
 ### Dependencias de otros
 
-Solo los stubs de packages/shared y el `DevAuthGuard`. No necesita ninguna implementación real de Dev 1, 3 ni 4 para terminar y probar todo su trabajo.
+Solo los stubs de `src/shared` y el `DevAuthGuard`. No necesita ninguna implementación real de Dev 1, 3 ni 4 para terminar y probar todo su trabajo.
 
 ### Entidades y esquemas
 
@@ -86,7 +86,7 @@ Agregación `$group` sobre `match_events` con `type: 'shot'`: `cellX = floor(x *
 ### Qué entrega al resto
 
 - La entidad `Match`, que Dev 3 y Dev 5 consultan para anulaciones y paneles.
-- La interfaz `ITeamLookup` y el servicio de cierre que usa las cuatro interfaces de packages/shared.
+- La interfaz `ITeamLookup` y el servicio de cierre que usa las cuatro interfaces de `src/shared`.
 - Sub-seed con 30 partidas variadas en varios usuarios ficticios, repartidas entre dificultades.
 
 ### Pruebas mínimas

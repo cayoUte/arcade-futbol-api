@@ -1,8 +1,8 @@
-> Fuente: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Contenido sin cambios; solo se separó por archivo.
+> Base: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Adaptado al proyecto único NestJS 11 de este repositorio.
 
-## Contratos compartidos (packages/shared)
+## Contratos compartidos (src/shared)
 
-Dev 5 los publica en los primeros dos días. Con ellos, cada dev programa contra interfaces y stubs, sin esperar el código de otro.
+Todo vive en el único proyecto NestJS, dentro de `src/shared/`; no hay `packages/` ni workspaces. Dev 5 los publica en los primeros dos días. Con ellos, cada dev programa contra interfaces y stubs, sin esperar el código de otro.
 
 ### Payload del token de acceso
 
@@ -16,6 +16,8 @@ export interface JwtPayload {
   exp: number;
 }
 ```
+
+La lista de permisos vive en `src/shared/auth/permissions.ts` (`PERMISSIONS`): `matches.play`, `matches.void`, `reports.read`, `audit.read`, `users.manage`, `roles.assign` y `seasons.manage`. La matriz completa de roles y permisos (§11.5) se carga en el seed (D5-10).
 
 ### Contrato del resultado (§9.3 del GDD)
 
@@ -70,11 +72,11 @@ export interface IMatchRecalculator {       // Dev 3
 }
 ```
 
-Cada interfaz se inyecta con un token (`STATS_APPLIER`, `STANDINGS_APPLIER`, etc.). El módulo de packages/shared exporta un `StubsModule` con implementaciones vacías que registran en consola; el módulo real del dev dueño lo reemplaza al estar listo.
+Cada interfaz se inyecta con un token de `src/shared/interfaces/injection-tokens.ts` (`STATS_APPLIER`, `STANDINGS_APPLIER`, etc.). `src/shared/stubs/stubs.module.ts` exporta `StubsModule` con implementaciones en memoria que registran en consola; el módulo real del dev dueño lo reemplaza al estar listo.
 
 ### DevAuthGuard
 
-Solo se activa con `NODE_ENV=development` y `AUTH_MODE=dev`. Lee la cabecera `X-Dev-User` con un JSON `{ "sub": "uuid", "roles": ["admin"], "permissions": ["matches.void"] }` y arma el mismo `JwtPayload`. Permite llamar a cualquier endpoint con curl o Postman sin tener el servicio de autenticación levantado. Dev 5 lo retira del arranque normal en la integración final.
+Solo se activa con `NODE_ENV=development` y `AUTH_MODE=dev` (ambas variables salen de `.env`). Lee la cabecera `X-Dev-User` con un JSON `{ "sub": "uuid", "roles": ["admin"], "permissions": ["matches.void"] }` y arma el mismo `JwtPayload`. Permite llamar a cualquier endpoint con curl o Postman sin tener el módulo de autenticación operativo. Dev 5 lo retira del arranque normal en la integración final.
 
 ### Tabla de quién implementa y quién consume
 

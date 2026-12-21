@@ -5,6 +5,7 @@ export const PERMISSIONS = {
   AUDIT_READ: 'audit.read',
   USERS_MANAGE: 'users.manage',
   ROLES_ASSIGN: 'roles.assign',
+  SEASONS_MANAGE: 'seasons.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

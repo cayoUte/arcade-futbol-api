@@ -1,12 +1,12 @@
-> Fuente: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Contenido sin cambios; solo se separó por archivo.
+> Base: *Especificaciones técnicas del backend por desarrollador* (19 dic 2026, @Santi). Adaptado al proyecto único NestJS 11 de este repositorio.
 
-## Dev 4 · Perfil, logros y comunicación (apps/api)
+## Dev 4 · Perfil, logros y comunicación (módulos en `src/`)
 
 Dev 4 es dueño de lo que el jugador ve de sí mismo: perfil, equipo, logros, avisos y encuesta. También implementa las reglas de logros y el notificador que usan los demás.
 
 ### Dependencias de otros
 
-Solo packages/shared y el `DevAuthGuard`. Los logros se evalúan con el `MatchClosedContext` recibido, sin consultar módulos ajenos; para estadísticas acumuladas (por ejemplo “10 partidas”) cuenta directamente las filas de `matches` con una consulta propia de solo lectura sobre la tabla, sin importar el módulo de Dev 2.
+Solo `src/shared` y el `DevAuthGuard`. Los logros se evalúan con el `MatchClosedContext` recibido, sin consultar módulos ajenos; para estadísticas acumuladas (por ejemplo “10 partidas”) cuenta directamente las filas de `matches` con una consulta propia de solo lectura sobre la tabla, sin importar el módulo de Dev 2.
 
 ### Entidades y esquemas
 
@@ -51,7 +51,7 @@ export class UpdateProfileDto extends PartialType(
 ) {}
 ```
 
-El código de avatar se valida contra una lista fija en `packages/shared` (por ejemplo `a01` a `a12`).
+El código de avatar se valida contra una lista fija en `src/shared` (por ejemplo `a01` a `a12`).
 
 ### Logros: reglas de `IAchievementsEvaluator`
 
@@ -71,8 +71,8 @@ El código de avatar se valida contra una lista fija en `packages/shared` (por e
 
 - `notify` inserta un documento en `notifications`. No lanza errores hacia afuera: captura y registra.
 - Tipos iniciales: `achievement_earned`, `match_voided`, `survey_available`.
-- `GET /notifications` devuelve `{ items, total, unreadCount }`; el contador sale de un `countDocuments({ read_at: null })`.
-- `PATCH /:id/read` solo actúa sobre avisos propios y es idempotente.
+- `GET /api/notifications` devuelve `{ items, total, unreadCount }`; el contador sale de un `countDocuments({ read_at: null })`.
+- `PATCH /api/notifications/:id/read` solo actúa sobre avisos propios y es idempotente.
 
 ### Encuesta
 
