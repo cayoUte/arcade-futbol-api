@@ -1,0 +1,12 @@
+{
+  "name": "@arcade/db",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "migration:generate": "ts-node src/cli.ts migration:generate",
+    "migration:run": "ts-node src/cli.ts migration:run",
+    "migration:revert": "ts-node src/cli.ts migration:revert",
+    "seed": "ts-node src/cli.ts seed"
+  }
+}
