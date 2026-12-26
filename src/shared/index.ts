@@ -6,6 +6,11 @@ export * from './auth/jwt-payload.interface';
 export * from './auth/permissions';
 export * from './auth/dev-auth.guard';
 export * from './auth/current-user.decorator';
+export * from './auth/public.decorator';
+export * from './auth/require-permissions.decorator';
+export * from './auth/jwt-auth.guard';
+export * from './auth/permissions.guard';
+export * from './auth/auth-guard.factory';
 
 export * from './interfaces/match-closed-context';
 export * from './interfaces/stats-applier.interface';

@@ -10,7 +10,7 @@ Ninguna. Solo necesita el scaffold de Dev 5 (primeras 48 horas); mientras tanto 
 
 ### Paquetes
 
-`@nestjs/jwt`, `jsonwebtoken`, `bcrypt`, `@nestjs/throttler`, `cookie-parser`, `jwks-rsa` solo en las pruebas.
+`@nestjs/jwt` (única estrategia de firma y verificación RS256; no se añade `jsonwebtoken` por duplicado), `bcrypt`, `@nestjs/throttler`, `cookie-parser`, `jwks-rsa` solo en las pruebas.
 
 ### Entidades (TypeORM, esquema `auth`)
 
@@ -48,7 +48,7 @@ Todas las rutas llevan el prefijo global `/api`; los `@Controller` no lo repiten
 ### Reglas técnicas
 
 1. **Contraseñas:** bcrypt costo 10. Política mínima: 8 caracteres, una letra y un número, validada en el DTO.
-2. **Token de acceso:** JWT RS256 de 15 minutos con el `JwtPayload` de `src/shared`. Par de claves RSA 2048 en `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY` (formato PEM, con `kid` fijo en el encabezado). `npm run keys:generate` crea el par de desarrollo; es un script de la raíz que Dev 5 añade en D5-05 y las variables se documentan en `.env.example`.
+2. **Token de acceso:** JWT RS256 de 15 minutos con el `JwtPayload` de `src/shared`. Par de claves RSA 2048 en `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY` (formato PEM, con `kid` fijo en el encabezado). `npm run keys:generate` crea el par de desarrollo y lo escribe en `.env.keys` (ignorado por Git), desde donde se copian `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY` a `.env`; es un script de la raíz que Dev 5 añade en D5-05 y las variables se documentan en `.env.example`.
 3. **Token de renovación:** 32 bytes aleatorios en base64url; en la base solo su SHA-256. Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, `path=/api/auth`. En desarrollo local sin HTTPS, `Secure` se controla con `COOKIE_SECURE=false`.
 4. **Rotación:** cada `POST /api/auth/refresh` marca `used_at` del token recibido y crea uno nuevo en la misma sesión. Si llega un token ya usado hace más de 10 segundos, se revoca toda la sesión (`revoked_at`); dentro de los 10 segundos se acepta y se devuelve el par más reciente.
 5. **Límites de sesión:** `expires_at` a 8 horas desde el inicio; se rechaza si pasaron 30 minutos desde `last_used_at`.

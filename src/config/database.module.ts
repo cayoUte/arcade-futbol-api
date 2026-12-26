@@ -9,34 +9,61 @@ import {
   buildAuthTypeOrmOptions,
 } from './typeorm.config';
 
-const isTest = process.env.NODE_ENV === 'test';
+export function shouldConnectDatabases(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (env.NODE_ENV !== 'test') {
+    return true;
+  }
+  return env.DATABASE_ENABLED === 'true';
+}
+
+const databasesEnabled = shouldConnectDatabases();
+const isTestEnvironment = process.env.NODE_ENV === 'test';
+
+const TEST_TYPEORM_OPTIONS: { retryAttempts?: number; retryDelay?: number } =
+  isTestEnvironment ? { retryAttempts: 0, retryDelay: 0 } : {};
+
+const TEST_MONGOOSE_OPTIONS: {
+  retryAttempts?: number;
+  retryDelay?: number;
+  serverSelectionTimeoutMS?: number;
+} = isTestEnvironment
+  ? { retryAttempts: 0, retryDelay: 0, serverSelectionTimeoutMS: 2000 }
+  : {};
 
 @Global()
 @Module({
-  imports: isTest
-    ? []
-    : [
+  imports: databasesEnabled
+    ? [
         TypeOrmModule.forRootAsync({
           name: 'app',
           imports: [ConfigModule],
           inject: [ConfigService],
-          useFactory: (config: ConfigService<EnvironmentVariables, true>) =>
-            buildAppTypeOrmOptions(config),
+          useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
+            ...buildAppTypeOrmOptions(config),
+            ...TEST_TYPEORM_OPTIONS,
+          }),
         }),
         TypeOrmModule.forRootAsync({
           name: 'auth',
           imports: [ConfigModule],
           inject: [ConfigService],
-          useFactory: (config: ConfigService<EnvironmentVariables, true>) =>
-            buildAuthTypeOrmOptions(config),
+          useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
+            ...buildAuthTypeOrmOptions(config),
+            ...TEST_TYPEORM_OPTIONS,
+          }),
         }),
         MongooseModule.forRootAsync({
           imports: [ConfigModule],
           inject: [ConfigService],
-          useFactory: (config: ConfigService<EnvironmentVariables, true>) =>
-            buildMongooseOptions(config),
+          useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
+            ...buildMongooseOptions(config),
+            ...TEST_MONGOOSE_OPTIONS,
+          }),
         }),
-      ],
-  exports: isTest ? [] : [TypeOrmModule, MongooseModule],
+      ]
+    : [],
+  exports: databasesEnabled ? [TypeOrmModule, MongooseModule] : [],
 })
 export class DatabaseModule {}

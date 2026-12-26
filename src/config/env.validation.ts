@@ -39,6 +39,14 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
+  AUTH_PRIVATE_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  AUTH_PUBLIC_KEY?: string;
+
+  @IsOptional()
+  @IsString()
   ALLOWED_ORIGIN?: string;
 
   @IsOptional()
@@ -50,6 +58,10 @@ export class EnvironmentVariables {
   @Min(1)
   @Max(65535)
   PORT: number = 3000;
+
+  @IsOptional()
+  @IsBoolean()
+  DATABASE_ENABLED: boolean = false;
 
   @IsOptional()
   @IsString()
@@ -80,6 +92,17 @@ export function validateEnv(
     source.COOKIE_SECURE === false
   ) {
     normalized.COOKIE_SECURE = false;
+  }
+
+  if (source.DATABASE_ENABLED === 'true' || source.DATABASE_ENABLED === true) {
+    normalized.DATABASE_ENABLED = true;
+  } else if (
+    source.DATABASE_ENABLED === 'false' ||
+    source.DATABASE_ENABLED === false
+  ) {
+    normalized.DATABASE_ENABLED = false;
+  } else if (source.DATABASE_ENABLED === '') {
+    delete normalized.DATABASE_ENABLED;
   }
 
   if (source.PORT !== undefined && source.PORT !== '') {

@@ -15,6 +15,9 @@ coverage/
 .env
 .env.local
 .env.*.local
+# Claves RSA locales de desarrollo generadas con npm run keys:generate
+.env.keys
+.env.keys.*
 !.env.example
 
 # Logs

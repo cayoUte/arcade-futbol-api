@@ -12,15 +12,18 @@ Backend del juego Arcade Fútbol. Es un **único proyecto NestJS 11** con TypeSc
 | D5-02 | Contratos compartidos, interfaces, stubs y `DevAuthGuard` | Implementado |
 | D5-03 | Configuración común: entorno, TypeORM, Mongoose, pipe, interceptor y filtro | Implementado |
 | D5-04 | Guía de entorno local sin Docker | Este README |
-| D5-05 … D5-13 | Guards JWT/permisos, módulos admin, `activity_logs`, encuesta, seed, health/Swagger, e2e/carga e integración final | Pendientes |
+| D5-05 | `JwtAuthGuard` con JWKS, `PermissionsGuard`, `@Public()` y `DevAuthGuard` global | Implementado |
+| D5-06 … D5-13 | Módulos admin, `activity_logs`, encuesta, seed, health/Swagger, e2e/carga e integración final | Pendientes |
 
 Consecuencias prácticas del estado actual:
 
-- `GET /api` es el único endpoint de la API por ahora.
-- `DevAuthGuard` existe, pero todavía no está registrado globalmente (llega con D5-05).
+- `GET /api` es el único endpoint de la API por ahora y está marcado `@Public()`.
+- Los guards globales están activos: con `NODE_ENV=development` y `AUTH_MODE=dev` se usa `DevAuthGuard`; en cualquier otro caso se valida RS256 contra `JWKS_URL` con `JwtAuthGuard`. `PermissionsGuard` exige `@RequirePermissions(...)` y `ThrottlerModule` limita a 100 peticiones por minuto por IP.
+- Las rutas sin token se marcan con `@Public()`; el resto requiere autenticación por defecto.
+- `npm run keys:generate` genera el par RSA 2048 de desarrollo de Dev 1 en `.env.keys` (ignorado por Git); copia `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY` a `.env`.
 - `src/database/migrations/app` y `src/database/migrations/auth` están vacíos hasta que cada dueño agregue sus migraciones.
-- `npm run seed` y `npm run migration:generate` aún son stubs (D5-10 y D5-03/D5-07 los completan).
-- En `NODE_ENV=test` `DatabaseModule` no abre conexiones a PostgreSQL ni MongoDB, para que las pruebas unitarias corran sin servicios levantados.
+- `npm run seed` sigue pendiente (D5-10). Las migraciones se generan con `npm run migration:generate:app` o `npm run migration:generate:auth`; el `migration:generate` genérico falla pidiendo elegir esquema. La reversión usa `npm run migration:revert:app` o `npm run migration:revert:auth`.
+- En `NODE_ENV=test` `DatabaseModule` no abre conexiones a PostgreSQL ni MongoDB salvo que `DATABASE_ENABLED=true`; las pruebas unitarias corren sin servicios levantados y los E2E activan la bandera desde `test/setup-e2e.ts`.
 
 ## Requisitos
 
@@ -42,7 +45,15 @@ cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 1. Levanta PostgreSQL y MongoDB (ver [Entorno local sin Docker](#entorno-local-sin-docker)).
 2. Crea bases, esquemas y usuarios con el [script SQL de preparación](#script-sql-de-preparación-inicial).
 3. Ajusta `.env` si tus credenciales o puertos son distintos.
-4. Verifica que compila y que la API arranca:
+4. Genera el par RSA de desarrollo de Dev 1 (opcional en modo `dev`, necesario para emitir tokens `jwt`):
+
+```bash
+npm run keys:generate
+```
+
+El script crea `.env.keys` en la raíz (ignorado por Git) y no sobrescribe un archivo existente salvo que ejecutes `npm run keys:generate -- --force`. Copia las variables `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY` de `.env.keys` a tu `.env`.
+
+5. Verifica que compila y que la API arranca:
 
 ```bash
 npm run build
@@ -131,6 +142,36 @@ GRANT SELECT ON TABLE auth.users TO app_user;
 
 No concedas `INSERT`, `UPDATE` ni `DELETE` sobre `auth` a `app_user`.
 
+### Bases de prueba para E2E
+
+`npm run test:e2e` abre conexiones reales a PostgreSQL y MongoDB. Usa **bases de prueba aisladas**, nunca la base de desarrollo ni producción. La convención del repo es `arcade_futbol_test` en PostgreSQL y `arcade_futbol_test` en MongoDB, con los mismos usuarios `app_user` y `auth_user`:
+
+```sql
+-- Ejecutar como superusuario. Nunca apuntes E2E a una base de desarrollo o producción.
+CREATE DATABASE arcade_futbol_test;
+
+\connect arcade_futbol_test
+
+REVOKE ALL ON DATABASE arcade_futbol_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE arcade_futbol_test TO app_user, auth_user;
+CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION app_user;
+CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION auth_user;
+GRANT USAGE, CREATE ON SCHEMA app TO app_user;
+GRANT USAGE, CREATE ON SCHEMA auth TO auth_user;
+```
+
+En `arcade_futbol_test` también aplican los permisos de solo lectura sobre `auth.users` para `app_user` cuando exista esa tabla. La base MongoDB `arcade_futbol_test` se crea al insertar el primer documento.
+
+Valores esperados para E2E (en `.env` o en las variables de entorno al ejecutar el comando):
+
+```dotenv
+DATABASE_URL=postgres://app_user:app_user@localhost:5432/arcade_futbol_test
+DATABASE_URL_AUTH=postgres://auth_user:auth_user@localhost:5432/arcade_futbol_test
+MONGO_URL=mongodb://localhost:27017/arcade_futbol_test
+```
+
+`test/setup-e2e.ts` está declarado en `setupFiles` de `test/jest-e2e.json` y fija `NODE_ENV=test` y `DATABASE_ENABLED=true` antes de importar `AppModule`. Sin PostgreSQL y MongoDB disponibles (o con credenciales incorrectas), `npm run test:e2e` falla con un error de conexión identificable.
+
 ### Verificar la preparación de PostgreSQL
 
 ```bash
@@ -177,9 +218,12 @@ Copia `.env.example` a `.env`. La validación se hace al arrancar en `src/config
 | `DATABASE_URL` | Sí | — | `postgres://app_user:app_user@localhost:5432/arcade_futbol` | Conexión TypeORM del esquema `app` (y CLI de migraciones) |
 | `DATABASE_URL_AUTH` | No | `DATABASE_URL` | `postgres://auth_user:auth_user@localhost:5432/arcade_futbol` | Conexión TypeORM del esquema `auth`; conviene definirla para respetar la separación de usuarios |
 | `MONGO_URL` | Sí | — | `mongodb://localhost:27017/arcade_futbol` | Conexión Mongoose |
+| `DATABASE_ENABLED` | No | `false` | `true` | Bandera de E2E: con `NODE_ENV=test` y `DATABASE_ENABLED=true` se abren PostgreSQL y MongoDB; la fija `test/setup-e2e.ts`. En `.env` déjala en `false` o sin definir para que `npm test` no abra conexiones |
 | `JWKS_URL` | Sí | — | `http://localhost:3000/api/.well-known/jwks.json` | Clave pública para validar JWT RS256 (D5-05) |
 | `NODE_ENV` | No | `development` en `.env.example` | `development` | Con `development` y `AUTH_MODE=dev` se habilita `DevAuthGuard`; en `test` no se abren conexiones a bases |
 | `AUTH_MODE` | No | `dev` | `dev` o `jwt` | `dev` usa `X-Dev-User`; `jwt` valida tokens reales |
+| `AUTH_PRIVATE_KEY` | No | — | PEM RSA 2048 | Clave privada de desarrollo de Dev 1 (`npm run keys:generate` la escribe en `.env.keys`; se copia a `.env`) |
+| `AUTH_PUBLIC_KEY` | No | — | PEM RSA 2048 | Clave pública de desarrollo de Dev 1 (`npm run keys:generate` la escribe en `.env.keys`; se copia a `.env`) |
 | `ALLOWED_ORIGIN` | No | — | `http://localhost:5173,http://localhost:5174` | Orígenes CORS permitidos (separados por coma); si falta, no se habilita CORS |
 | `COOKIE_SECURE` | No | `false` | `false` | Controla cookies seguras en desarrollo local sin HTTPS |
 | `PORT` | No | `3000` | `3000` | Puerto HTTP de la API |
@@ -202,20 +246,26 @@ Copia `.env.example` a `.env`. La validación se hace al arrancar en `src/config
 | `npm run test:watch` | `jest --watch` | Jest en modo watch |
 | `npm run test:cov` | `jest --coverage` | Pruebas con cobertura |
 | `npm run test:debug` | inspector + Jest | Depuración de pruebas |
-| `npm run test:e2e` | `jest --config ./test/jest-e2e.json` | Pruebas e2e (`test/**/*.e2e-spec.ts`) con Supertest |
-| `npm run migration:run` | CLI de `src/database/cli.ts` | Ejecuta migraciones de `auth` y después de `app` |
-| `npm run migration:revert` | CLI de `src/database/cli.ts` | Revierte la última migración de `app` (el reverso de `auth` aún no está implementado) |
-| `npm run migration:generate` | CLI de `src/database/cli.ts` | Pendiente: hoy imprime instrucciones en lugar de generar |
+| `npm run test:e2e` | `jest --config ./test/jest-e2e.json --forceExit` | Pruebas e2e (`test/**/*.e2e-spec.ts`) con Supertest; requieren PostgreSQL y MongoDB de prueba y `.env` apuntando a bases aisladas (ver [Bases de prueba para E2E](#bases-de-prueba-para-e2e)); `--forceExit` evita que Jest quede colgado si una conexión fallida deja handles abiertos |
+| `npm run migration:run` | CLI de `src/database/cli.ts` | Ejecuta migraciones de `auth` y después de `app`, cerrando cada conexión aunque falle |
+| `npm run migration:generate:app` | `typeorm-ts-node-commonjs migration:generate -d src/database/data-source-app.ts` | Genera una migración del esquema `app`; pasa la ruta: `npm run migration:generate:app -- src/database/migrations/app/NombreMigracion` |
+| `npm run migration:generate:auth` | `typeorm-ts-node-commonjs migration:generate -d src/database/data-source-auth.ts` | Genera una migración del esquema `auth`; pasa la ruta: `npm run migration:generate:auth -- src/database/migrations/auth/NombreMigracion` |
+| `npm run migration:generate` | CLI de `src/database/cli.ts` | Falla con error pidiendo usar `migration:generate:app` o `migration:generate:auth` |
+| `npm run migration:revert` | CLI de `src/database/cli.ts` | Exige esquema explícito (`app` o `auth`); sin esquema falla con mensaje claro |
+| `npm run migration:revert:app` | CLI de `src/database/cli.ts` | Revierte la última migración de `app` |
+| `npm run migration:revert:auth` | CLI de `src/database/cli.ts` | Revierte la última migración de `auth` |
 | `npm run seed` | CLI de `src/database/cli.ts` | Pendiente: hoy imprime `seed: pendiente (issue D5-10)` |
+| `npm run keys:generate` | `node scripts/generate-keys.js` | Genera el par RSA 2048 de desarrollo (PKCS#8/SPKI) en `.env.keys`; no sobrescribe sin `--force` (`npm run keys:generate -- --force`). No modifica `.env` |
 
-Nota: los scripts de base de datos cargan `.env` con `dotenv`. Sin `.env` fallan en `src/database/data-source.ts` con `DATABASE_URL es requerida para configurar TypeORM`.
+Nota: los scripts de base de datos cargan `.env` con `dotenv`. Sin `.env` los comandos que abren PostgreSQL fallan con `DATABASE_URL es requerida para configurar TypeORM del esquema app` o `DATABASE_URL_AUTH o DATABASE_URL es requerida para configurar TypeORM del esquema auth`.
 
 ## Estructura del repositorio
 
 ```text
 .
 ├─ src/
-│  ├─ main.ts                     # Bootstrap HTTP: prefijo /api, CORS, puerto
+│  ├─ main.ts                     # Bootstrap HTTP: cookie-parser, prefijo /api, CORS, puerto
+│  ├─ main.spec.ts                # Prueba de cookie-parser y prefijo /api
 │  ├─ app.module.ts               # Módulo raíz: config, bases, pipe, interceptor, filtro
 │  ├─ app.controller.ts           # GET /api
 │  ├─ app.service.ts              # Respuesta informativa del servicio
@@ -223,12 +273,19 @@ Nota: los scripts de base de datos cargan `.env` con `dotenv`. Sin `.env` fallan
 │  ├─ config/
 │  │  ├─ env.validation.ts        # Validación de variables de entorno
 │  │  ├─ env.validation.spec.ts   # Pruebas de validación
+│  │  ├─ generate-keys.spec.ts    # Pruebas del script de claves RSA de desarrollo
 │  │  ├─ database.module.ts       # Registra TypeORM (app/auth) y Mongoose
-│  │  ├─ typeorm.config.ts        # Opciones de cada DataSource
+│  │  ├─ database.module.spec.ts  # Pruebas de la bandera DATABASE_ENABLED
+│  │  ├─ typeorm.config.ts        # Opciones, entidades y migraciones por esquema
+│  │  ├─ typeorm.config.spec.ts   # Pruebas de aislación de entidades y opciones
 │  │  └─ mongoose.config.ts       # Opciones de Mongoose
 │  ├─ database/
-│  │  ├─ data-source.ts           # AppDataSource y AuthDataSource para CLI TypeORM
+│  │  ├─ data-source-app.ts       # AppDataSource (esquema app) para TypeORM CLI
+│  │  ├─ data-source-auth.ts      # AuthDataSource (esquema auth) para TypeORM CLI
+│  │  ├─ data-source.ts           # Reexporta AppDataSource y AuthDataSource
 │  │  ├─ cli.ts                   # CLI de migraciones y seed
+│  │  ├─ cli.spec.ts              # Pruebas del CLI de migraciones
+│  │  ├─ data-source.spec.ts      # Pruebas de los DataSource por esquema
 │  │  └─ migrations/
 │  │     ├─ app/                  # Migraciones del esquema app (vacío por ahora)
 │  │     └─ auth/                 # Migraciones del esquema auth (vacío por ahora)
@@ -237,9 +294,14 @@ Nota: los scripts de base de datos cargan `.env` con `dotenv`. Sin `.env` fallan
 │     ├─ auth/
 │     │  ├─ jwt-payload.interface.ts
 │     │  ├─ permissions.ts
-│     │  ├─ dev-auth.guard.ts
-│     │  ├─ dev-auth.guard.spec.ts
-│     │  └─ current-user.decorator.ts
+│     │  ├─ dev-auth.guard.ts          # X-Dev-User en modo dev
+│     │  ├─ jwt-auth.guard.ts          # RS256 contra JWKS
+│     │  ├─ permissions.guard.ts       # @RequirePermissions
+│     │  ├─ auth-guard.factory.ts      # Elige el guard según AUTH_MODE y NODE_ENV
+│     │  ├─ public.decorator.ts        # @Public()
+│     │  ├─ require-permissions.decorator.ts
+│     │  ├─ current-user.decorator.ts
+│     │  └─ *.spec.ts
 │     ├─ contracts/
 │     │  ├─ match-result.contract.ts   # ResultadoPartidoDto, GolDto, TiroDto, tipos
 │     │  ├─ match-status.ts            # MatchStatus, MatchResult
@@ -265,11 +327,14 @@ Nota: los scripts de base de datos cargan `.env` con `dotenv`. Sin `.env` fallan
 │        └─ *.stub.ts                  # Implementaciones en memoria
 ├─ test/
 │  ├─ app.e2e-spec.ts             # Prueba e2e base
-│  └─ jest-e2e.json               # Configuración Jest e2e
+│  ├─ jest-e2e.json               # Configuración Jest e2e (setupFiles: setup-e2e.ts)
+│  └─ setup-e2e.ts                # Activa bases reales en E2E (DATABASE_ENABLED=true)
 ├─ docs/
 │  ├─ spec/                       # Especificación técnica por dev y convenciones
 │  ├─ reglas-integracion-shared.md
 │  └─ issues/d5/                  # Issues locales de Dev 5 (ignorados por git)
+├─ scripts/
+│  └─ generate-keys.js            # `npm run keys:generate`: par RSA 2048 en .env.keys
 ├─ .env.example                   # Plantilla de variables de entorno
 ├─ package.json                   # Dependencias y scripts (único package.json)
 ├─ tsconfig.json / tsconfig.build.json
@@ -286,12 +351,15 @@ Los módulos de dominio (`auth`, `matches`, `seasons`/`stats`/`rankings`, `profi
 
 ### `src/main.ts` y `src/app.module.ts`
 
-`main.ts` crea la aplicación, fija el prefijo global `/api`, habilita CORS si `ALLOWED_ORIGIN` tiene valor y escucha en `PORT` (3000 por defecto).
+`main.ts` crea la aplicación, registra `cookie-parser`, fija el prefijo global `/api`, habilita CORS si `ALLOWED_ORIGIN` tiene valor y escucha en `PORT` (3000 por defecto).
 
 `AppModule` registra globalmente:
 
 - `ConfigModule.forRoot({ isGlobal: true, validate })` con la validación de entorno.
+- `ThrottlerModule` con 100 peticiones por minuto por IP y `ThrottlerGuard` global.
 - `DatabaseModule` (TypeORM para `app` y `auth`, y Mongoose).
+- Guard de autenticación global elegido por `createAuthGuard`: `DevAuthGuard` con `NODE_ENV=development` y `AUTH_MODE=dev`; `JwtAuthGuard` en el resto.
+- `PermissionsGuard` global para `@RequirePermissions(...)`.
 - `ValidationPipe` con `whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`.
 - `ClassSerializerInterceptor` para respetar `@Exclude()` en respuestas.
 - `HttpExceptionFilter` para el formato uniforme de errores.
@@ -306,8 +374,8 @@ curl -i http://localhost:3000/api
 
 ### `src/config/`
 
-- `env.validation.ts` define `EnvironmentVariables`, el enum `AuthMode` y `validateEnv`. Cualquier variable obligatoria ausente o valor inválido detiene el arranque.
-- `database.module.ts` registra dos conexiones TypeORM con nombre (`app` y `auth`) y una conexión Mongoose. Es `@Global()`.
+- `env.validation.ts` define `EnvironmentVariables`, el enum `AuthMode` y `validateEnv`. Cualquier variable obligatoria ausente o valor inválido detiene el arranque. `DATABASE_ENABLED` solo acepta `true` o `false` (por defecto `false`).
+- `database.module.ts` registra dos conexiones TypeORM con nombre (`app` y `auth`) y una conexión Mongoose. Es `@Global()`. Con `NODE_ENV=test` no registra conexiones salvo que `DATABASE_ENABLED=true` (lo fija `test/setup-e2e.ts` en E2E); `shouldConnectDatabases` concentra la decisión.
 - `typeorm.config.ts` construye las opciones de cada `DataSource` (`schema: 'app'` y `schema: 'auth'`, `synchronize: false`, migraciones por esquema).
 - `mongoose.config.ts` construye las opciones de Mongoose a partir de `MONGO_URL`.
 
@@ -351,16 +419,23 @@ No uses `synchronize: true`: los cambios de esquema van por migraciones.
 
 ### `src/database/`
 
-- `data-source.ts` exporta `AppDataSource` (esquema `app`, usa `DATABASE_URL`) y `AuthDataSource` (esquema `auth`, usa `DATABASE_URL_AUTH` o, si falta, `DATABASE_URL`). Lo consumen el CLI y TypeORM.
-- `cli.ts` implementa `migration:run`, `migration:revert` y los stubs de `migration:generate` y `seed`.
+- `data-source-app.ts` exporta una única instancia `AppDataSource` (esquema `app`, usa `DATABASE_URL`) y `data-source-auth.ts` exporta una única instancia `AuthDataSource` (esquema `auth`, usa `DATABASE_URL_AUTH` o, si falta, `DATABASE_URL`). TypeORM CLI exige una sola instancia `DataSource` por archivo, por eso hay un archivo por esquema.
+- `data-source.ts` reexporta ambos DataSource para uso interno; no lo pases a `-d` de TypeORM CLI porque contiene dos instancias y el CLI lo rechaza.
+- Las entidades están aisladas por esquema mediante `src/config/typeorm.config.ts`: `auth` carga solo `src/auth/**/*.entity.{ts,js}` y `app` carga `src/**/*.entity.{ts,js}` excluyendo `src/auth` (glob `!(auth)` más entidades en la raíz de `src`). Las migraciones también están separadas: `migrations/app/` y `migrations/auth/`.
+- `cli.ts` implementa `migration:run` (ejecuta `auth` y después `app`; inicializa y destruye cada conexión incluso si falla una migración, e intenta ambos esquemas), `migration:revert <app|auth>` (exige esquema explícito) y el stub de `seed`. La generación la hace el CLI oficial de TypeORM con `ts-node` (`typeorm-ts-node-commonjs`).
 - `migrations/app/` y `migrations/auth/`: cada dueño agrega sus migraciones con prefijo de dev, por ejemplo `1710000000000-D2-CreateMatches.ts` o `1710000000000-D5-CreateMatchReviews.ts`.
 
 Uso:
 
 ```bash
+npm run migration:generate:app -- src/database/migrations/app/NombreMigracion
+npm run migration:generate:auth -- src/database/migrations/auth/NombreMigracion
 npm run migration:run
-npm run migration:revert
+npm run migration:revert:app
+npm run migration:revert:auth
 ```
+
+La generación requiere PostgreSQL levantado; TypeORM agrega el timestamp al nombre y escribe el archivo en la ruta indicada después de `--`. El `migration:generate` genérico falla (código distinto de cero) indicando qué script usar, y `migration:revert` sin esquema falla con un mensaje claro; también acepta `npm run migration:revert -- app` o `-- auth`.
 
 Al escribir una migración, deja `synchronize: false` y no edites migraciones ya aplicadas. Las migraciones del esquema `auth` pertenecen a Dev 1; las de tablas de `app` a su dueño correspondiente.
 
@@ -418,9 +493,24 @@ list(@Query() query: PaginationQueryDto): Promise<PaginatedResponse<ItemDto>> {
 
 Respuesta esperada: `{ "items": [], "total": 0, "page": 1, "limit": 20 }`.
 
-#### Autenticación de desarrollo
+#### Autenticación y permisos
 
-`DevAuthGuard` solo se activa con `NODE_ENV=development` y `AUTH_MODE=dev`. Lee la cabecera `X-Dev-User` con un JSON y adjunta un `JwtPayload` en `request.user`:
+Los guards son globales. `createAuthGuard` (`src/shared/auth/auth-guard.factory.ts`) elige el guard de autenticación según la configuración:
+
+- Con `NODE_ENV=development` y `AUTH_MODE=dev` se usa `DevAuthGuard`, que lee la cabecera `X-Dev-User` con un JSON y adjunta un `JwtPayload` en `request.user`.
+- En cualquier otro caso se usa `JwtAuthGuard`: exige `Authorization: Bearer <token>`, obtiene la clave pública por `kid` desde `JWKS_URL` con `jwks-rsa` (caché y límite de peticiones), valida firma RS256 y `exp`, comprueba la forma de `JwtPayload` y adjunta `request.user`.
+
+Las rutas sin token se marcan con `@Public()`; el resto requiere autenticación por defecto. Para exigir permisos se usa `@RequirePermissions(...)` con valores de `PERMISSIONS`; `PermissionsGuard` responde 403 si falta alguno y 401 si no hay usuario:
+
+```ts
+@Post(':id/void')
+@RequirePermissions(PERMISSIONS.MATCHES_VOID)
+voidMatch(@CurrentUser() user: JwtPayload) {
+  return this.service.voidMatch(user.sub);
+}
+```
+
+Ejemplo en modo `dev`:
 
 ```bash
 curl -H 'X-Dev-User: {"sub":"11111111-1111-1111-1111-111111111111","roles":["admin"],"permissions":["matches.void"]}' \
@@ -432,17 +522,20 @@ curl -H 'X-Dev-User: {"sub":"11111111-1111-1111-1111-111111111111","roles":["adm
 - `sid` es opcional; por defecto `dev-session`.
 - La vigencia armada es de 15 minutos.
 - Sin cabecera, JSON inválido o fuera de `NODE_ENV=development` + `AUTH_MODE=dev`, responde 401.
-- En pruebas manuales puedes usar `@UseGuards(DevAuthGuard)` en un controlador; el registro global corresponde a D5-05.
+
+`npm run keys:generate` crea el par RSA 2048 de desarrollo en `.env.keys` (ignorado por Git; no sobrescribe un archivo existente sin `--force`) con `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY`; copia esas dos variables a `.env`. Esas claves son de Dev 1 y no deben commitearse.
 
 Para obtener datos del usuario autenticado usa `@CurrentUser()`:
 
 ```ts
 import { Controller, Get } from '@nestjs/common';
-import { CurrentUser, JwtPayload, PERMISSIONS } from '../../shared';
+import { CurrentUser, PERMISSIONS, RequirePermissions } from '../../shared';
+import type { JwtPayload } from '../../shared';
 
 @Controller('me')
 export class MeController {
   @Get()
+  @RequirePermissions(PERMISSIONS.MATCHES_PLAY)
   me(@CurrentUser() user: JwtPayload): JwtPayload {
     return user;
   }
@@ -454,7 +547,7 @@ export class MeController {
 }
 ```
 
-El `userId` sale siempre del token, nunca del cuerpo ni de la URL. Cuando el guard JWT real esté activo (D5-05), la API validará RS256 contra `JWKS_URL` y exigirá permisos con `@RequirePermissions(...)`.
+El `userId` sale siempre del token, nunca del cuerpo ni de la URL. Códigos esperados: 401 sin token, 403 sin permiso y 400 con DTO inválido.
 
 #### Interfaces de extensión y stubs
 
@@ -527,9 +620,10 @@ Códigos esperados: 400 DTO inválido, 401 sin token, 403 sin permiso, 404 no ex
 
 ### Pruebas
 
-- Las pruebas unitarias viven junto al código como `*.spec.ts` y se ejecutan con `npm test`. El `jest` de `package.json` usa `rootDir: "src"`.
-- Las pruebas e2e viven en `test/` como `*.e2e-spec.ts`, usan Supertest y se ejecutan con `npm run test:e2e`.
-- En `NODE_ENV=test` las conexiones a PostgreSQL y MongoDB no se abren, así que las pruebas actuales no requieren servicios levantados.
+- Las pruebas unitarias viven junto al código como `*.spec.ts` y se ejecutan con `npm test`. El `jest` de `package.json` usa `rootDir: "src"`. Con `NODE_ENV=test` y sin `DATABASE_ENABLED=true`, `DatabaseModule` no registra TypeORM ni Mongoose: `npm test` no abre conexiones ni requiere PostgreSQL o MongoDB levantados.
+- Las pruebas e2e viven en `test/` como `*.e2e-spec.ts`, usan Supertest y se ejecutan con `npm run test:e2e`. Requieren PostgreSQL y MongoDB levantados y `.env` (o variables de entorno) apuntando a bases de prueba aisladas (`arcade_futbol_test`; ver [Bases de prueba para E2E](#bases-de-prueba-para-e2e)).
+- `test/setup-e2e.ts` se ejecuta antes de importar `AppModule` porque está declarado en `setupFiles` de `test/jest-e2e.json`; fija `NODE_ENV=test` y `DATABASE_ENABLED=true`. Si las bases no están disponibles, `npm run test:e2e` falla con un error de conexión identificable, nunca con un falso éxito.
+- No dejes `DATABASE_ENABLED=true` de forma permanente en `.env` ni en tu entorno: las pruebas unitarias deben seguir sin conexiones y E2E nunca debe apuntar a bases de desarrollo o producción.
 
 Comandos típicos:
 
@@ -594,7 +688,9 @@ Hoy solo existe:
 
 | Método | Ruta | Acceso | Respuesta |
 |---|---|---|---|
-| `GET` | `/api` | Público | `{ "service": "api" }` |
+| `GET` | `/api` | Público (`@Public()`) | `{ "service": "api" }` |
+
+Cualquier otra ruta requiere token válido (JWT o `X-Dev-User` en modo `dev`) salvo que lleve `@Public()`.
 
 Los módulos previstos por el spec (aún no implementados en este árbol) son:
 
@@ -611,14 +707,16 @@ Los módulos previstos por el spec (aún no implementados en este árbol) son:
 | Síntoma | Causa probable | Solución |
 |---|---|---|
 | `Configuracion de entorno invalida: ...` al arrancar | Falta `.env` o una variable obligatoria | Copia `.env.example` a `.env` y revisa los valores |
-| `DATABASE_URL es requerida para configurar TypeORM` | Ejecutaste un script de base de datos sin `.env` | Crea `.env` en la raíz del repo |
+| `DATABASE_URL es requerida para configurar TypeORM del esquema app` o `DATABASE_URL_AUTH o DATABASE_URL es requerida ...` | Ejecutaste un script de base de datos sin `.env` | Crea `.env` en la raíz del repo |
 | `password authentication failed for user "app_user"` | No ejecutaste el SQL de preparación o usas otras credenciales | Revisa roles y `DATABASE_URL`/`DATABASE_URL_AUTH` |
 | `ECONNREFUSED` hacia PostgreSQL | El servicio no está iniciado | Inicia el servicio de PostgreSQL y prueba `pg_isready` |
 | `ECONNREFUSED` hacia MongoDB | El servicio no está iniciado | Inicia MongoDB y prueba `mongosh --eval "db.runCommand({ ping: 1 })"` |
+| `npm run test:e2e` falla con `ECONNREFUSED` o error de conexión | Las bases de prueba no están levantadas o `.env` no apunta a `arcade_futbol_test` | Levanta PostgreSQL y MongoDB, verifica con `pg_isready`/`mongosh` y configura `.env` con las bases de prueba aisladas |
 | El frontend recibe error de CORS | `ALLOWED_ORIGIN` no incluye su origen | Agrega el origen separado por coma o reinicia con el valor correcto |
 | `EADDRINUSE` en el puerto 3000 | Otro proceso usa el puerto | Cambia `PORT` en `.env` |
 | `npm run seed` imprime `pendiente` | El seed real llega con D5-10 | Usa los sub-seeds/migraciones a medida que estén disponibles |
-| `npm run migration:generate` solo imprime ayuda | Generador pendiente en el CLI actual | Crea la migración a mano en `src/database/migrations/{app,auth}/` con prefijo de dev y ejecuta `npm run migration:run` |
+| `npm run migration:generate` falla pidiendo un esquema | El comando genérico no elige esquema para evitar ambigüedad | Usa `npm run migration:generate:app -- src/database/migrations/app/NombreMigracion` o `npm run migration:generate:auth -- src/database/migrations/auth/NombreMigracion` |
+| `npm run migration:revert` falla pidiendo un esquema | La reversión exige indicar `app` o `auth` | Usa `npm run migration:revert:app` o `npm run migration:revert:auth` |
 
 ## Lista de verificación para un compañero nuevo
 
@@ -626,6 +724,6 @@ Los módulos previstos por el spec (aún no implementados en este árbol) son:
 2. PostgreSQL y MongoDB están iniciados (`pg_isready` y `mongosh --eval "db.runCommand({ ping: 1 })"`).
 3. Ejecutaste el SQL de preparación y existen `app_user`, `auth_user`, `arcade_futbol`, `app` y `auth`.
 4. `.env` existe y tiene `NODE_ENV`, `DATABASE_URL`, `DATABASE_URL_AUTH`, `MONGO_URL`, `JWKS_URL` y `AUTH_MODE`.
-5. `npm run build`, `npm run lint`, `npm test` y `npm run test:e2e` pasan.
+5. `npm run build`, `npm run lint` y `npm test` pasan sin bases levantadas; `npm run test:e2e` pasa con PostgreSQL y MongoDB de prueba levantados y `.env` apuntando a `arcade_futbol_test`.
 6. `npm run start:dev` levanta la API y `curl http://localhost:3000/api` devuelve `{"service":"api"}`.
 7. Cuando existan `activity_logs` y `auth_audit`, `getIndexes()` en `mongosh` muestra los índices TTL de 90 días (`expireAfterSeconds: 7776000`).

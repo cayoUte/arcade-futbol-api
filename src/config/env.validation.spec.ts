@@ -27,6 +27,33 @@ describe('validateEnv', () => {
     expect(env.AUTH_MODE).toBe(AuthMode.Jwt);
   });
 
+  it('normaliza DATABASE_ENABLED a booleano', () => {
+    expect(
+      validateEnv(
+        { ...base, DATABASE_ENABLED: 'true' },
+        { useTestDefaults: false },
+      ).DATABASE_ENABLED,
+    ).toBe(true);
+    expect(
+      validateEnv(
+        { ...base, DATABASE_ENABLED: 'false' },
+        { useTestDefaults: false },
+      ).DATABASE_ENABLED,
+    ).toBe(false);
+    expect(validateEnv(base, { useTestDefaults: false }).DATABASE_ENABLED).toBe(
+      false,
+    );
+  });
+
+  it('rechaza DATABASE_ENABLED con un valor distinto de true o false', () => {
+    expect(() =>
+      validateEnv(
+        { ...base, DATABASE_ENABLED: 'yes' },
+        { useTestDefaults: false },
+      ),
+    ).toThrow(/DATABASE_ENABLED/);
+  });
+
   it('rechaza si falta una variable obligatoria', () => {
     const invalid = { ...base } as Record<string, unknown>;
     delete invalid.DATABASE_URL;
