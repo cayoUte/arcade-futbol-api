@@ -90,7 +90,6 @@ jobs:
   dependencias:
     name: OSV-Scanner
     runs-on: ubuntu-latest
-    continue-on-error: true # quitar cuando las dependencias estén corregidas
     steps:
       - uses: actions/checkout@v7
       - run: >
