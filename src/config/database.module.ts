@@ -1,3 +1,4 @@
+import * as os from 'node:os';
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -28,8 +29,14 @@ const TEST_MONGOOSE_OPTIONS: {
   retryAttempts?: number;
   retryDelay?: number;
   serverSelectionTimeoutMS?: number;
+  runtimeAdapters?: { os: typeof os };
 } = isTestEnvironment
-  ? { retryAttempts: 0, retryDelay: 0, serverSelectionTimeoutMS: 2000 }
+  ? {
+      retryAttempts: 0,
+      retryDelay: 0,
+      serverSelectionTimeoutMS: 2000,
+      runtimeAdapters: { os },
+    }
   : {};
 
 @Global()
