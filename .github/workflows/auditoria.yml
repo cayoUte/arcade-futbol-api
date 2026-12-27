@@ -1,0 +1,97 @@
+name: Auditoría
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  calidad:
+    name: Build, tipos, lint y tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx --no-install tsc --noEmit -p tsconfig.json # incluye los tests
+      - run: npm run lint -- --max-warnings 0
+      - run: npm test
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: arcade_futbol_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-retries 10
+      mongo:
+        image: mongo:8
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1})'"
+          --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://app_user:app_user@localhost:5432/arcade_futbol_test
+      DATABASE_URL_AUTH: postgres://auth_user:auth_user@localhost:5432/arcade_futbol_test
+      MONGO_URL: mongodb://localhost:27017/arcade_futbol_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Preparar usuarios y esquemas
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d arcade_futbol_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE app_user LOGIN PASSWORD 'app_user';
+          CREATE ROLE auth_user LOGIN PASSWORD 'auth_user';
+          CREATE SCHEMA app AUTHORIZATION app_user;
+          CREATE SCHEMA auth AUTHORIZATION auth_user;
+          SQL
+      - run: npm ci
+      - run: npm run test:e2e
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: >
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.190.0
+          semgrep scan --config p/typescript --config p/javascript --error
+
+  secretos:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --redact --verbose
+
+  dependencias:
+    name: OSV-Scanner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: >
+          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v2.8.1
+          scan source -L /src/package-lock.json
