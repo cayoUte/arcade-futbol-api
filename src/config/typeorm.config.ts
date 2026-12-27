@@ -1,5 +1,7 @@
+import { readdirSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { ConfigService } from '@nestjs/config';
+import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import type { DataSourceOptions } from 'typeorm';
 import type { EnvironmentVariables } from './env.validation';
 
@@ -11,8 +13,15 @@ function toGlobPath(targetPath: string): string {
 }
 
 export function appEntityGlobs(sourceRoot: string = SOURCE_ROOT): string[] {
+  const directories = readdirSync(sourceRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name !== 'auth')
+    .map((entry) => entry.name)
+    .sort();
+
   return [
-    toGlobPath(join(sourceRoot, '!(auth)', '**', '*.entity.{ts,js}')),
+    ...directories.map((directory) =>
+      toGlobPath(join(sourceRoot, directory, '**', '*.entity.{ts,js}')),
+    ),
     toGlobPath(join(sourceRoot, '*.entity.{ts,js}')),
   ];
 }
@@ -38,7 +47,6 @@ export function buildAppDataSourceOptions(
 ): DataSourceOptions {
   return {
     type: 'postgres',
-    name: 'app',
     url: databaseUrl,
     schema: 'app',
     entities: appEntityGlobs(),
@@ -54,7 +62,6 @@ export function buildAuthDataSourceOptions(
 ): DataSourceOptions {
   return {
     type: 'postgres',
-    name: 'auth',
     url: databaseUrl,
     schema: 'auth',
     entities: authEntityGlobs(),
@@ -67,13 +74,16 @@ export function buildAuthDataSourceOptions(
 
 export function buildAppTypeOrmOptions(
   config: ConfigService<EnvironmentVariables, true>,
-): DataSourceOptions {
-  return buildAppDataSourceOptions(config.get('DATABASE_URL', { infer: true }));
+): TypeOrmModuleOptions {
+  return {
+    ...buildAppDataSourceOptions(config.get('DATABASE_URL', { infer: true })),
+    name: 'app',
+  };
 }
 
 export function buildAuthTypeOrmOptions(
   config: ConfigService<EnvironmentVariables, true>,
-): DataSourceOptions {
+): TypeOrmModuleOptions {
   const databaseUrl =
     config.get('DATABASE_URL_AUTH', { infer: true }) ??
     config.get('DATABASE_URL', { infer: true });
@@ -81,5 +91,5 @@ export function buildAuthTypeOrmOptions(
     throw new Error('DATABASE_URL es requerida para configurar TypeORM');
   }
 
-  return buildAuthDataSourceOptions(databaseUrl);
+  return { ...buildAuthDataSourceOptions(databaseUrl), name: 'auth' };
 }
