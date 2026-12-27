@@ -4,7 +4,9 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import type { JwtPayload } from './jwt-payload.interface';
+import { IS_PUBLIC_KEY } from './public.decorator';
 
 const DEV_TOKEN_TTL_SECONDS = 15 * 60;
 
@@ -15,7 +17,17 @@ interface RequestWithDevUser {
 
 @Injectable()
 export class DevAuthGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
   canActivate(context: ExecutionContext): boolean {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) {
+      return true;
+    }
+
     if (
       process.env.NODE_ENV !== 'development' ||
       process.env.AUTH_MODE !== 'dev'

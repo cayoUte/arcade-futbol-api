@@ -6,7 +6,7 @@ import { App } from 'supertest/types';
 import { configureApp } from './main';
 
 interface RequestWithCookies extends Request {
-  cookies?: Record<string, string>;
+  cookies: Record<string, string>;
 }
 
 @Controller('cookies')

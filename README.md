@@ -6,28 +6,28 @@ Backend del juego Arcade Fútbol. Es un **único proyecto NestJS 11** con TypeSc
 
 ## Estado actual
 
-| Issue D5 | Alcance | Estado |
-|---|---|---|
-| D5-01 | Scaffold base, scripts, ESLint/Prettier | Implementado |
-| D5-02 | Contratos compartidos, interfaces, stubs y `DevAuthGuard` | Implementado |
-| D5-03 | Configuración común: entorno, TypeORM, Mongoose, pipe, interceptor y filtro | Implementado |
-| D5-04 | Guía de entorno local sin Docker | Este README |
-| D5-05 | `JwtAuthGuard` con JWKS, `PermissionsGuard`, `@Public()` y `DevAuthGuard` global | Implementado |
-| D5-06 … D5-13 | Módulos admin, `activity_logs`, encuesta, seed, health/Swagger, e2e/carga e integración final | Pendientes |
+El repositorio contiene la **infraestructura base**. Todavía no hay módulos de dominio (auth, partidas, competencia, perfil, admin), entidades, esquemas de Mongoose ni migraciones.
 
-Consecuencias prácticas del estado actual:
+| Área | Estado |
+|---|---|
+| Scaffold, ESLint y Prettier (D5-01) | Listo |
+| Contratos, interfaces y stubs compartidos (D5-02) | Listo. `StubsModule` aún no lo importa ningún módulo |
+| Validación de entorno, TypeORM, Mongoose, pipe, interceptor y filtro de errores (D5-03) | Listo |
+| Guards JWT/dev, permisos y rate limit (D5-05) | Listo, con el problema conocido de abajo |
+| CLI de migraciones por esquema, E2E con bases reales, claves RSA y `cookie-parser` | Listo |
+| Endpoints de negocio, JWKS, Swagger, health, seed | Pendiente |
 
-- `GET /api` es el único endpoint de la API por ahora y está marcado `@Public()`.
-- Los guards globales están activos: con `NODE_ENV=development` y `AUTH_MODE=dev` se usa `DevAuthGuard`; en cualquier otro caso se valida RS256 contra `JWKS_URL` con `JwtAuthGuard`. `PermissionsGuard` exige `@RequirePermissions(...)` y `ThrottlerModule` limita a 100 peticiones por minuto por IP.
-- Las rutas sin token se marcan con `@Public()`; el resto requiere autenticación por defecto.
-- `npm run keys:generate` genera el par RSA 2048 de desarrollo de Dev 1 en `.env.keys` (ignorado por Git); copia `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY` a `.env`.
-- `src/database/migrations/app` y `src/database/migrations/auth` están vacíos hasta que cada dueño agregue sus migraciones.
-- `npm run seed` sigue pendiente (D5-10). Las migraciones se generan con `npm run migration:generate:app` o `npm run migration:generate:auth`; el `migration:generate` genérico falla pidiendo elegir esquema. La reversión usa `npm run migration:revert:app` o `npm run migration:revert:auth`.
-- En `NODE_ENV=test` `DatabaseModule` no abre conexiones a PostgreSQL ni MongoDB salvo que `DATABASE_ENABLED=true`; las pruebas unitarias corren sin servicios levantados y los E2E activan la bandera desde `test/setup-e2e.ts`.
+El único endpoint es `GET /api`.
+
+### Problemas conocidos
+
+- **`DevAuthGuard` ignora `@Public()`.** Con `NODE_ENV=development` y `AUTH_MODE=dev` (los valores de `.env.example`), **todas** las rutas exigen `X-Dev-User`, incluido `GET /api`. `JwtAuthGuard` sí respeta `@Public()`.
+- **El modo `jwt` todavía no se puede usar de punta a punta en local.** Nada emite tokens y el endpoint de `JWKS_URL` de `.env.example` aún no existe. Las rutas `@Public()` sí funcionan.
+- `@nestjs/swagger` está instalado, pero Swagger no está configurado.
 
 ## Requisitos
 
-- **Node.js 20 LTS** y npm (el repo trae `package-lock.json`; usa `npm install`, no instales con otro gestor).
+- **Node.js 20 LTS** (objetivo del proyecto; `package.json` no lo fuerza) y npm (el repo trae `package-lock.json`; usa `npm install` o `npm ci`, no instales con otro gestor).
 - **Git**.
 - **PostgreSQL** instalado localmente, con `psql` en el `PATH`.
 - **MongoDB Community** instalado localmente, con `mongosh` en el `PATH`.
@@ -60,12 +60,14 @@ npm run build
 npm run start:dev
 ```
 
-En otra terminal:
+En otra terminal (la cabecera es necesaria en modo `dev`, ver [Problemas conocidos](#problemas-conocidos)):
 
 ```bash
-curl http://localhost:3000/api
+curl -H 'X-Dev-User: {"sub":"local"}' http://localhost:3000/api
 # {"service":"api"}
 ```
+
+En PowerShell usa `curl.exe`; el escapado de las comillas del JSON varía según la versión.
 
 Si falta una variable obligatoria o tiene un valor inválido, el arranque falla con un mensaje `Configuracion de entorno invalida: ...`.
 
@@ -225,7 +227,7 @@ Copia `.env.example` a `.env`. La validación se hace al arrancar en `src/config
 | `AUTH_PRIVATE_KEY` | No | — | PEM RSA 2048 | Clave privada de desarrollo de Dev 1 (`npm run keys:generate` la escribe en `.env.keys`; se copia a `.env`) |
 | `AUTH_PUBLIC_KEY` | No | — | PEM RSA 2048 | Clave pública de desarrollo de Dev 1 (`npm run keys:generate` la escribe en `.env.keys`; se copia a `.env`) |
 | `ALLOWED_ORIGIN` | No | — | `http://localhost:5173,http://localhost:5174` | Orígenes CORS permitidos (separados por coma); si falta, no se habilita CORS |
-| `COOKIE_SECURE` | No | `false` | `false` | Controla cookies seguras en desarrollo local sin HTTPS |
+| `COOKIE_SECURE` | No | `false` | `false` | Reservada para las cookies de Dev 1; se valida, pero aún no se usa |
 | `PORT` | No | `3000` | `3000` | Puerto HTTP de la API |
 | `ADMIN_SEED_PASSWORD` | No* | — | `change-me` | Contraseña del administrador que usará el seed (D5-10) |
 
@@ -287,8 +289,8 @@ Nota: los scripts de base de datos cargan `.env` con `dotenv`. Sin `.env` los co
 │  │  ├─ cli.spec.ts              # Pruebas del CLI de migraciones
 │  │  ├─ data-source.spec.ts      # Pruebas de los DataSource por esquema
 │  │  └─ migrations/
-│  │     ├─ app/                  # Migraciones del esquema app (vacío por ahora)
-│  │     └─ auth/                 # Migraciones del esquema auth (vacío por ahora)
+│  │     ├─ app/                  # (se crea con la primera migración)
+│  │     └─ auth/                 # (se crea con la primera migración)
 │  └─ shared/
 │     ├─ index.ts                 # Barrel de exportaciones de src/shared
 │     ├─ auth/
@@ -332,7 +334,7 @@ Nota: los scripts de base de datos cargan `.env` con `dotenv`. Sin `.env` los co
 ├─ docs/
 │  ├─ spec/                       # Especificación técnica por dev y convenciones
 │  ├─ reglas-integracion-shared.md
-│  └─ issues/d5/                  # Issues locales de Dev 5 (ignorados por git)
+│  └─ fixes/fix-01-sync/          # Instrucciones de la última ronda de correcciones
 ├─ scripts/
 │  └─ generate-keys.js            # `npm run keys:generate`: par RSA 2048 en .env.keys
 ├─ .env.example                   # Plantilla de variables de entorno
@@ -367,7 +369,7 @@ Los módulos de dominio (`auth`, `matches`, `seasons`/`stats`/`rankings`, `profi
 Ejemplo:
 
 ```bash
-curl -i http://localhost:3000/api
+curl -i -H 'X-Dev-User: {"sub":"local"}' http://localhost:3000/api
 # HTTP/1.1 200 OK
 # {"service":"api"}
 ```
@@ -500,7 +502,7 @@ Los guards son globales. `createAuthGuard` (`src/shared/auth/auth-guard.factory.
 - Con `NODE_ENV=development` y `AUTH_MODE=dev` se usa `DevAuthGuard`, que lee la cabecera `X-Dev-User` con un JSON y adjunta un `JwtPayload` en `request.user`.
 - En cualquier otro caso se usa `JwtAuthGuard`: exige `Authorization: Bearer <token>`, obtiene la clave pública por `kid` desde `JWKS_URL` con `jwks-rsa` (caché y límite de peticiones), valida firma RS256 y `exp`, comprueba la forma de `JwtPayload` y adjunta `request.user`.
 
-Las rutas sin token se marcan con `@Public()`; el resto requiere autenticación por defecto. Para exigir permisos se usa `@RequirePermissions(...)` con valores de `PERMISSIONS`; `PermissionsGuard` responde 403 si falta alguno y 401 si no hay usuario:
+Las rutas sin token se marcan con `@Public()` (hoy solo lo respeta `JwtAuthGuard`); el resto requiere autenticación por defecto. Para exigir permisos se usa `@RequirePermissions(...)` con valores de `PERMISSIONS`; `PermissionsGuard` responde 403 si falta alguno y 401 si no hay usuario:
 
 ```ts
 @Post(':id/void')
@@ -616,7 +618,7 @@ Los stubs registran cada llamada por consola con prefijo `[StubsModule]` y no pe
 }
 ```
 
-Códigos esperados: 400 DTO inválido, 401 sin token, 403 sin permiso, 404 no existe o no es del usuario, 409 conflicto/repetido. Los errores no controlados responden 500 con `"Internal server error"` sin filtrar detalles internos.
+Códigos esperados: 400 DTO inválido, 401 sin token, 403 sin permiso, 404 no existe o no es del usuario, 409 conflicto/repetido. El rate limit responde 429. Los errores no controlados responden 500 con `"Internal server error"` sin filtrar detalles internos.
 
 ### Pruebas
 
@@ -661,7 +663,7 @@ describe('AppController', () => {
 - `docs/spec/dev5-plataforma-admin.md`: plataforma, admin, seed, pruebas e integración.
 - `docs/spec/integracion.md`: orden de integración y lista de verificación final.
 - `docs/reglas-integracion-shared.md`: reglas de uso de `src/shared`.
-- `docs/issues/d5/`: issues locales de Dev 5 (ignorados por git; no están en clones limpios).
+- `docs/fixes/fix-01-sync/`: instrucciones de la ronda de correcciones de infraestructura.
 
 ### Flujo de trabajo y convenciones
 
@@ -688,9 +690,9 @@ Hoy solo existe:
 
 | Método | Ruta | Acceso | Respuesta |
 |---|---|---|---|
-| `GET` | `/api` | Público (`@Public()`) | `{ "service": "api" }` |
+| `GET` | `/api` | `@Public()`; en modo `dev` igual exige `X-Dev-User` | `{ "service": "api" }` |
 
-Cualquier otra ruta requiere token válido (JWT o `X-Dev-User` en modo `dev`) salvo que lleve `@Public()`.
+Las rutas nuevas requieren autenticación por defecto. `@Public()` solo tiene efecto con `JwtAuthGuard`.
 
 Los módulos previstos por el spec (aún no implementados en este árbol) son:
 
@@ -712,6 +714,7 @@ Los módulos previstos por el spec (aún no implementados en este árbol) son:
 | `ECONNREFUSED` hacia PostgreSQL | El servicio no está iniciado | Inicia el servicio de PostgreSQL y prueba `pg_isready` |
 | `ECONNREFUSED` hacia MongoDB | El servicio no está iniciado | Inicia MongoDB y prueba `mongosh --eval "db.runCommand({ ping: 1 })"` |
 | `npm run test:e2e` falla con `ECONNREFUSED` o error de conexión | Las bases de prueba no están levantadas o `.env` no apunta a `arcade_futbol_test` | Levanta PostgreSQL y MongoDB, verifica con `pg_isready`/`mongosh` y configura `.env` con las bases de prueba aisladas |
+| `401 Falta la cabecera X-Dev-User`, incluso en `GET /api` | Modo `dev` activo | Envía la cabecera `X-Dev-User` |
 | El frontend recibe error de CORS | `ALLOWED_ORIGIN` no incluye su origen | Agrega el origen separado por coma o reinicia con el valor correcto |
 | `EADDRINUSE` en el puerto 3000 | Otro proceso usa el puerto | Cambia `PORT` en `.env` |
 | `npm run seed` imprime `pendiente` | El seed real llega con D5-10 | Usa los sub-seeds/migraciones a medida que estén disponibles |
@@ -725,5 +728,5 @@ Los módulos previstos por el spec (aún no implementados en este árbol) son:
 3. Ejecutaste el SQL de preparación y existen `app_user`, `auth_user`, `arcade_futbol`, `app` y `auth`.
 4. `.env` existe y tiene `NODE_ENV`, `DATABASE_URL`, `DATABASE_URL_AUTH`, `MONGO_URL`, `JWKS_URL` y `AUTH_MODE`.
 5. `npm run build`, `npm run lint` y `npm test` pasan sin bases levantadas; `npm run test:e2e` pasa con PostgreSQL y MongoDB de prueba levantados y `.env` apuntando a `arcade_futbol_test`.
-6. `npm run start:dev` levanta la API y `curl http://localhost:3000/api` devuelve `{"service":"api"}`.
+6. `npm run start:dev` levanta la API y `GET /api` con `X-Dev-User` devuelve `{"service":"api"}`.
 7. Cuando existan `activity_logs` y `auth_audit`, `getIndexes()` en `mongosh` muestra los índices TTL de 90 días (`expireAfterSeconds: 7776000`).

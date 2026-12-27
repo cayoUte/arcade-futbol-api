@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DataSource } from 'typeorm';
 import { resolveSchema, revertMigration, runCli, runMigrations } from './cli';
 import type { MigrationDataSource } from './cli';
 
 class FakeDataSource implements MigrationDataSource {
   initialize = jest.fn(() => {
     this.events.push(`${this.name}:init`);
-    return Promise.resolve();
+    return Promise.resolve(this as unknown as DataSource);
   });
 
   runMigrations = jest.fn(() => {

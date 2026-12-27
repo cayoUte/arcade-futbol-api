@@ -246,5 +246,12 @@ describe('Guards de autenticacion y permisos', () => {
 
       expect(response.body).toEqual({ name: 'valido', sub: 'admin-1' });
     });
+
+    it('permite el acceso a una ruta @Public sin X-Dev-User', () => {
+      return request(devApp.getHttpServer())
+        .get('/api/example/public')
+        .expect(200)
+        .expect({ ok: true });
+    });
   });
 });

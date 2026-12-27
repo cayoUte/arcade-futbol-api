@@ -12,7 +12,7 @@ export function createAuthGuard(
   const nodeEnv = config.get<string>('NODE_ENV');
 
   if (authMode === 'dev' && nodeEnv === 'development') {
-    return new DevAuthGuard();
+    return new DevAuthGuard(reflector);
   }
 
   return new JwtAuthGuard(reflector, config);
