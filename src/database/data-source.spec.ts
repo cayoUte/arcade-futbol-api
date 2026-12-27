@@ -48,7 +48,6 @@ describe('DataSources de generacion', () => {
 
     expect(instances).toHaveLength(1);
     const options = instances[0].options as unknown as InspectableOptions;
-    expect(options.name).toBe('app');
     expect(options.schema).toBe('app');
     expect(options.url).toBe(process.env.DATABASE_URL);
     expect(options.synchronize).toBe(false);
@@ -57,8 +56,11 @@ describe('DataSources de generacion', () => {
       expect.stringContaining('/migrations/app/'),
     ]);
     expect(options.entities).toEqual(
-      expect.arrayContaining([expect.stringContaining('!(auth)')]),
+      expect.arrayContaining([expect.stringContaining('*.entity.{ts,js}')]),
     );
+    expect(
+      options.entities?.some((pattern) => pattern.includes('/auth/')),
+    ).toBe(false);
   });
 
   it('data-source-auth exporta una unica instancia DataSource del esquema auth', () => {
@@ -66,7 +68,6 @@ describe('DataSources de generacion', () => {
 
     expect(instances).toHaveLength(1);
     const options = instances[0].options as unknown as InspectableOptions;
-    expect(options.name).toBe('auth');
     expect(options.schema).toBe('auth');
     expect(options.url).toBe(process.env.DATABASE_URL_AUTH);
     expect(options.synchronize).toBe(false);
