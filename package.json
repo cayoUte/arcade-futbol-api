@@ -76,6 +76,12 @@
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0"
   },
+  "overrides": {
+    "glob": "14.0.9",
+    "test-exclude": {
+      "minimatch": "11.0.28"
+    }
+  },
   "jest": {
     "moduleFileExtensions": ["js", "json", "ts"],
     "rootDir": "src",
