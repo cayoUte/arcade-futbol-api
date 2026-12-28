@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
 import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { Permission } from './entities/permission.entity';
 import { RefreshToken } from './entities/refresh-token.entity';
@@ -23,9 +26,12 @@ const AUTH_ENTITIES = [
 ];
 
 @Module({
-  imports: [TypeOrmModule.forFeature(AUTH_ENTITIES, 'auth')],
-  controllers: [JwksController],
-  providers: [AuthKeysService],
+  imports: [
+    TypeOrmModule.forFeature(AUTH_ENTITIES, 'auth'),
+    JwtModule.register({}),
+  ],
+  controllers: [JwksController, AuthController],
+  providers: [AuthKeysService, AuthService],
   exports: [AuthKeysService],
 })
 export class AuthModule {}
