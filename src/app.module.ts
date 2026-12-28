@@ -14,6 +14,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './config/database.module';
 import { validateEnv } from './config/env.validation';
 import { HttpExceptionFilter } from './shared/http/http-exception.filter';
@@ -28,6 +29,7 @@ import { PermissionsGuard } from './shared/auth/permissions.guard';
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     DatabaseModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [
