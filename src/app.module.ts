@@ -16,6 +16,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './config/database.module';
+import { MatchesModule } from './matches/matches.module';
 import { validateEnv } from './config/env.validation';
 import { HttpExceptionFilter } from './shared/http/http-exception.filter';
 import { createAuthGuard } from './shared/auth/auth-guard.factory';
@@ -30,6 +31,7 @@ import { PermissionsGuard } from './shared/auth/permissions.guard';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     DatabaseModule,
     AuthModule,
+    MatchesModule,
   ],
   controllers: [AppController],
   providers: [
