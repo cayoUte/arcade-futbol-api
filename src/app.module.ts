@@ -17,6 +17,9 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './config/database.module';
 import { MatchesModule } from './matches/matches.module';
+import { RankingsModule } from './rankings/rankings.module';
+import { SeasonsModule } from './seasons/seasons.module';
+import { StatsModule } from './stats/stats.module';
 import { validateEnv } from './config/env.validation';
 import { HttpExceptionFilter } from './shared/http/http-exception.filter';
 import { createAuthGuard } from './shared/auth/auth-guard.factory';
@@ -32,6 +35,9 @@ import { PermissionsGuard } from './shared/auth/permissions.guard';
     DatabaseModule,
     AuthModule,
     MatchesModule,
+    SeasonsModule,
+    StatsModule,
+    RankingsModule,
   ],
   controllers: [AppController],
   providers: [
