@@ -6,9 +6,9 @@ Todos los módulos siguen las mismas reglas de estructura, validación y errores
 
 | Tema | Decisión |
 | --- | --- |
-| Runtime | Node 20 LTS, TypeScript en modo estricto, un solo `package.json` sin workspaces |
+| Runtime | Node 20.19 o superior, TypeScript en modo estricto, un solo `package.json` sin workspaces |
 | Framework | NestJS 11, un módulo por dominio en `src/`, sin imports cruzados entre módulos de dueños distintos |
-| ORM relacional | TypeORM 0.3 con `DataSource` con nombre (`app` y `auth`), migraciones versionadas y `synchronize: false` siempre |
+| ORM relacional | TypeORM 1.x con `DataSource` con nombre (`app` y `auth`), migraciones versionadas y `synchronize: false` siempre |
 | Documental | `@nestjs/mongoose` con esquemas tipados |
 | Validación | `class-validator` + `class-transformer`; `ValidationPipe` global con `whitelist: true`, `forbidNonWhitelisted: true`, `transform: true` |
 | Reutilización de DTO | `@nestjs/mapped-types`: `PartialType`, `PickType`, `OmitType`, `IntersectionType`; nunca copiar un DTO a mano |
