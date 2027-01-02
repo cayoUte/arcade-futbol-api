@@ -55,7 +55,7 @@ Scripts en la raíz: `build`, `start`, `start:dev`, `start:prod`, `lint`, `test`
   - Opcionales: `DATABASE_URL_AUTH` (si falta usa `DATABASE_URL`; conviene definirla para el usuario `auth_user`), `AUTH_MODE` (`dev` por defecto o `jwt`), `ALLOWED_ORIGIN` (orígenes separados por coma), `COOKIE_SECURE` (`false` por defecto), `PORT` (3000 por defecto), `ADMIN_SEED_PASSWORD` (obligatoria para el seed) y `NODE_ENV` (`development` habilita `DevAuthGuard`; `.env.example` lo fija).
   - Las claves RSA `AUTH_PRIVATE_KEY` y `AUTH_PUBLIC_KEY` de Dev 1 se generan con `npm run keys:generate` en `.env.keys` (ignorado por Git), se copian a `.env` y se documentan en `.env.example` al implementar D5-05.
 - Dos `DataSource` de TypeORM con nombre (`app` y `auth`) dentro del mismo proceso, con `schema` distinto y usuario de base de datos propio (`auth_user` solo escribe en `auth`; `app_user` solo escribe en `app`). Cada uno aísla sus entidades (`auth` solo `src/auth/**`; `app` el resto de `src/**` excluyendo `src/auth`) y sus migraciones; para TypeORM CLI se exponen en `data-source-app.ts` y `data-source-auth.ts` (una única instancia por archivo).
-- Migraciones: un directorio por esquema en `src/database/migrations/`; el nombre lleva prefijo de dev (`1710000000000-D2-CreateMatches.ts`) para evitar choques.
+- Migraciones: un directorio por esquema en `src/database/migrations/`; el nombre lleva prefijo de dev (`D2-CreateMatches`) para evitar choques. No escribas el timestamp en el nombre: TypeORM lo añade solo al generar, y escribirlo a mano genera una clase TypeScript inválida.
 - Filtro global de excepciones con el formato `{ statusCode, error, message, path, timestamp }`.
 
 ### Autenticación dentro de la API

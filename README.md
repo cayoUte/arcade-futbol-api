@@ -1,33 +1,33 @@
 # Arcade Fútbol API
 
-Backend del juego Arcade Fútbol. Es un **único proyecto NestJS 11** con TypeScript estricto, TypeORM sobre PostgreSQL (esquemas `auth` y `app`), Mongoose sobre MongoDB, validación con `class-validator`/`class-transformer`, pruebas con Jest + Supertest y documentación en `docs/`.
+Backend del juego Arcade Fútbol. Es un **único proyecto NestJS 11** con TypeScript estricto, TypeORM 1.1 sobre PostgreSQL (esquemas `auth` y `app`), Mongoose 9 sobre MongoDB, validación con `class-validator`/`class-transformer`, pruebas con Jest + Supertest y documentación en `docs/`.
 
 > Nota de estructura: donde el spec menciona `apps/api`, `apps/auth` o `packages/shared`, el código vive en `src/`, `src/shared/` y `src/database/`. No hay workspaces ni `package.json` adicionales.
 
 ## Estado actual
 
-El repositorio contiene la **infraestructura base**. Todavía no hay módulos de dominio (auth, partidas, competencia, perfil, admin), entidades, esquemas de Mongoose ni migraciones.
+El repositorio contiene la **infraestructura base** y los módulos de dominio integrados de Dev 1 (identidad), Dev 2 (partidas), Dev 3 (competencia) y Dev 4 (perfil y logros), con sus entidades, esquemas de Mongoose y migraciones. Siguen pendientes el módulo `admin` (Dev 5), el seed completo, Swagger, el endpoint de salud y el JWKS.
 
 | Área | Estado |
 |---|---|
 | Scaffold, ESLint y Prettier (D5-01) | Listo |
-| Contratos, interfaces y stubs compartidos (D5-02) | Listo. `StubsModule` aún no lo importa ningún módulo |
+| Contratos, interfaces y stubs compartidos (D5-02) | Listo. `StubsModule` aún lo importa `MatchesModule`; la integración final registrará las implementaciones reales |
 | Validación de entorno, TypeORM, Mongoose, pipe, interceptor y filtro de errores (D5-03) | Listo |
-| Guards JWT/dev, permisos y rate limit (D5-05) | Listo, con el problema conocido de abajo |
+| Guards JWT/dev, permisos y rate limit (D5-05) | Listo. `DevAuthGuard` y `JwtAuthGuard` respetan `@Public()` |
 | CLI de migraciones por esquema, E2E con bases reales, claves RSA y `cookie-parser` | Listo |
-| Endpoints de negocio, JWKS, Swagger, health, seed | Pendiente |
+| Módulo `admin`, seed completo (D5-10), JWKS, Swagger y health | Pendiente |
 
-El único endpoint es `GET /api`.
+El endpoint base es `GET /api` (`@Public()`, responde sin credenciales en ambos modos); los módulos de dominio añaden sus rutas bajo el prefijo `/api`.
 
 ### Problemas conocidos
 
-- **`DevAuthGuard` ignora `@Public()`.** Con `NODE_ENV=development` y `AUTH_MODE=dev` (los valores de `.env.example`), **todas** las rutas exigen `X-Dev-User`, incluido `GET /api`. `JwtAuthGuard` sí respeta `@Public()`.
+
 - **El modo `jwt` todavía no se puede usar de punta a punta en local.** Nada emite tokens y el endpoint de `JWKS_URL` de `.env.example` aún no existe. Las rutas `@Public()` sí funcionan.
 - `@nestjs/swagger` está instalado, pero Swagger no está configurado.
 
 ## Requisitos
 
-- **Node.js 20 LTS** (objetivo del proyecto; `package.json` no lo fuerza) y npm (el repo trae `package-lock.json`; usa `npm install` o `npm ci`, no instales con otro gestor).
+- **Node.js 20.19 o superior** (`engines.node` en `package.json` lo exige; también sirven Node 22 y 24) y npm (el repo trae `package-lock.json`; usa `npm install` o `npm ci`, no instales con otro gestor). Las versiones reales de las librerías están en `package.json`: TypeORM 1.1, Mongoose 9 y bcrypt 6.
 - **Git**.
 - **PostgreSQL** instalado localmente, con `psql` en el `PATH`.
 - **MongoDB Community** instalado localmente, con `mongosh` en el `PATH`.
@@ -60,14 +60,14 @@ npm run build
 npm run start:dev
 ```
 
-En otra terminal (la cabecera es necesaria en modo `dev`, ver [Problemas conocidos](#problemas-conocidos)):
+En otra terminal (sin cabecera: `GET /api` es `@Public()` y responde igual en modo `dev` y en `jwt`):
 
 ```bash
-curl -H 'X-Dev-User: {"sub":"local"}' http://localhost:3000/api
+curl http://localhost:3000/api
 # {"service":"api"}
 ```
 
-En PowerShell usa `curl.exe`; el escapado de las comillas del JSON varía según la versión.
+
 
 Si falta una variable obligatoria o tiene un valor inválido, el arranque falla con un mensaje `Configuracion de entorno invalida: ...`.
 
@@ -124,6 +124,9 @@ CREATE DATABASE arcade_futbol;
 REVOKE ALL ON DATABASE arcade_futbol FROM PUBLIC;
 GRANT CONNECT ON DATABASE arcade_futbol TO app_user, auth_user;
 
+-- Extension para los UUID generados por la BD (uuid_generate_v4)
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
 -- Cada usuario es dueño de su esquema y solo escribe en él
 CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION app_user;
 CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION auth_user;
@@ -153,6 +156,9 @@ No concedas `INSERT`, `UPDATE` ni `DELETE` sobre `auth` a `app_user`.
 CREATE DATABASE arcade_futbol_test;
 
 \connect arcade_futbol_test
+
+-- Extension para los UUID generados por la BD (uuid_generate_v4)
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 REVOKE ALL ON DATABASE arcade_futbol_test FROM PUBLIC;
 GRANT CONNECT ON DATABASE arcade_futbol_test TO app_user, auth_user;
@@ -260,6 +266,16 @@ Copia `.env.example` a `.env`. La validación se hace al arrancar en `src/config
 | `npm run keys:generate` | `node scripts/generate-keys.js` | Genera el par RSA 2048 de desarrollo (PKCS#8/SPKI) en `.env.keys`; no sobrescribe sin `--force` (`npm run keys:generate -- --force`). No modifica `.env` |
 
 Nota: los scripts de base de datos cargan `.env` con `dotenv`. Sin `.env` los comandos que abren PostgreSQL fallan con `DATABASE_URL es requerida para configurar TypeORM del esquema app` o `DATABASE_URL_AUTH o DATABASE_URL es requerida para configurar TypeORM del esquema auth`.
+
+## CI: workflow de auditoría
+
+`.github/workflows/auditoria.yml` corre en cada pull request y push a `develop`/`main`, con Node 24:
+
+- **calidad**: `npm ci`, `npm run build`, `npx tsc --noEmit -p tsconfig.json`, `npm run lint -- --max-warnings 0` y `npm test`.
+- **e2e**: servicios PostgreSQL 17 y MongoDB 8. Prepara roles, esquemas y la extensión `uuid-ossp` como superusuario, instala con `npm ci`, aplica las migraciones con `npm run migration:run` (usa `DATABASE_URL` y `DATABASE_URL_AUTH` del job) y ejecuta `npm run test:e2e`.
+- **semgrep**: análisis estático con las configuraciones `p/typescript` y `p/javascript`.
+- **secretos**: Gitleaks sobre el historial del repositorio.
+- **dependencias**: OSV-Scanner sobre `package-lock.json`.
 
 ## Estructura del repositorio
 
@@ -369,7 +385,7 @@ Los módulos de dominio (`auth`, `matches`, `seasons`/`stats`/`rankings`, `profi
 Ejemplo:
 
 ```bash
-curl -i -H 'X-Dev-User: {"sub":"local"}' http://localhost:3000/api
+curl -i http://localhost:3000/api
 # HTTP/1.1 200 OK
 # {"service":"api"}
 ```
@@ -423,9 +439,9 @@ No uses `synchronize: true`: los cambios de esquema van por migraciones.
 
 - `data-source-app.ts` exporta una única instancia `AppDataSource` (esquema `app`, usa `DATABASE_URL`) y `data-source-auth.ts` exporta una única instancia `AuthDataSource` (esquema `auth`, usa `DATABASE_URL_AUTH` o, si falta, `DATABASE_URL`). TypeORM CLI exige una sola instancia `DataSource` por archivo, por eso hay un archivo por esquema.
 - `data-source.ts` reexporta ambos DataSource para uso interno; no lo pases a `-d` de TypeORM CLI porque contiene dos instancias y el CLI lo rechaza.
-- Las entidades están aisladas por esquema mediante `src/config/typeorm.config.ts`: `auth` carga solo `src/auth/**/*.entity.{ts,js}` y `app` carga `src/**/*.entity.{ts,js}` excluyendo `src/auth` (glob `!(auth)` más entidades en la raíz de `src`). Las migraciones también están separadas: `migrations/app/` y `migrations/auth/`.
+- Las entidades están aisladas por esquema mediante `src/config/typeorm.config.ts`: `auth` carga solo `src/auth/**/*.entity.{ts,js}` y `app` recorre los directorios de `src/` (`appEntityGlobs` en `typeorm.config.ts`): carga `**/*.entity.{ts,js}` de cada directorio salvo `auth`, más las entidades en la raíz de `src/`. Las migraciones también están separadas: `migrations/app/` y `migrations/auth/`.
 - `cli.ts` implementa `migration:run` (ejecuta `auth` y después `app`; inicializa y destruye cada conexión incluso si falla una migración, e intenta ambos esquemas), `migration:revert <app|auth>` (exige esquema explícito) y el stub de `seed`. La generación la hace el CLI oficial de TypeORM con `ts-node` (`typeorm-ts-node-commonjs`).
-- `migrations/app/` y `migrations/auth/`: cada dueño agrega sus migraciones con prefijo de dev, por ejemplo `1710000000000-D2-CreateMatches.ts` o `1710000000000-D5-CreateMatchReviews.ts`.
+- `migrations/app/` y `migrations/auth/`: cada dueño agrega sus migraciones con prefijo de dev, por ejemplo `D2-CreateMatches` o `D5-CreateMatchReviews`. No escribas el timestamp en el nombre: TypeORM lo añade solo al generar, y un nombre como `1710000000000-D2-CreateMatches` genera una clase TypeScript inválida.
 
 Uso:
 
@@ -686,15 +702,15 @@ npm run test:e2e
 
 ## Endpoints actuales y módulos previstos
 
-Hoy solo existe:
+El endpoint base, público en ambos modos (`dev` y `jwt`), es:
 
 | Método | Ruta | Acceso | Respuesta |
 |---|---|---|---|
-| `GET` | `/api` | `@Public()`; en modo `dev` igual exige `X-Dev-User` | `{ "service": "api" }` |
+| `GET` | `/api` | `@Public()` (responde sin credenciales en `dev` y en `jwt`) | `{ "service": "api" }` |
 
-Las rutas nuevas requieren autenticación por defecto. `@Public()` solo tiene efecto con `JwtAuthGuard`.
+El resto de rutas requiere autenticación por defecto. `@Public()` abre una ruta en ambos modos (`DevAuthGuard` en `dev` y `JwtAuthGuard` en `jwt`).
 
-Los módulos previstos por el spec (aún no implementados en este árbol) son:
+Los módulos de dominio del spec son (Dev 1 a Dev 4 ya están integrados en `develop`; el `admin` de Dev 5 sigue pendiente):
 
 | Módulo | Dueño | Responsabilidad | Referencia |
 |---|---|---|---|
@@ -714,7 +730,7 @@ Los módulos previstos por el spec (aún no implementados en este árbol) son:
 | `ECONNREFUSED` hacia PostgreSQL | El servicio no está iniciado | Inicia el servicio de PostgreSQL y prueba `pg_isready` |
 | `ECONNREFUSED` hacia MongoDB | El servicio no está iniciado | Inicia MongoDB y prueba `mongosh --eval "db.runCommand({ ping: 1 })"` |
 | `npm run test:e2e` falla con `ECONNREFUSED` o error de conexión | Las bases de prueba no están levantadas o `.env` no apunta a `arcade_futbol_test` | Levanta PostgreSQL y MongoDB, verifica con `pg_isready`/`mongosh` y configura `.env` con las bases de prueba aisladas |
-| `401 Falta la cabecera X-Dev-User`, incluso en `GET /api` | Modo `dev` activo | Envía la cabecera `X-Dev-User` |
+| `401` al llamar a una ruta protegida en modo `dev` | Falta la cabecera `X-Dev-User` | Envía la cabecera `X-Dev-User` (solo en desarrollo; las rutas `@Public()` no la necesitan) |
 | El frontend recibe error de CORS | `ALLOWED_ORIGIN` no incluye su origen | Agrega el origen separado por coma o reinicia con el valor correcto |
 | `EADDRINUSE` en el puerto 3000 | Otro proceso usa el puerto | Cambia `PORT` en `.env` |
 | `npm run seed` imprime `pendiente` | El seed real llega con D5-10 | Usa los sub-seeds/migraciones a medida que estén disponibles |
@@ -723,10 +739,10 @@ Los módulos previstos por el spec (aún no implementados en este árbol) son:
 
 ## Lista de verificación para un compañero nuevo
 
-1. `npm install` termina sin errores con Node 20 LTS.
+1. `npm install` termina sin errores con Node 20.19 o superior.
 2. PostgreSQL y MongoDB están iniciados (`pg_isready` y `mongosh --eval "db.runCommand({ ping: 1 })"`).
 3. Ejecutaste el SQL de preparación y existen `app_user`, `auth_user`, `arcade_futbol`, `app` y `auth`.
 4. `.env` existe y tiene `NODE_ENV`, `DATABASE_URL`, `DATABASE_URL_AUTH`, `MONGO_URL`, `JWKS_URL` y `AUTH_MODE`.
 5. `npm run build`, `npm run lint` y `npm test` pasan sin bases levantadas; `npm run test:e2e` pasa con PostgreSQL y MongoDB de prueba levantados y `.env` apuntando a `arcade_futbol_test`.
-6. `npm run start:dev` levanta la API y `GET /api` con `X-Dev-User` devuelve `{"service":"api"}`.
+6. `npm run start:dev` levanta la API y `GET /api` sin cabecera devuelve `{"service":"api"}`.
 7. Cuando existan `activity_logs` y `auth_audit`, `getIndexes()` en `mongosh` muestra los índices TTL de 90 días (`expireAfterSeconds: 7776000`).

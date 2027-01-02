@@ -63,8 +63,11 @@ jobs:
           CREATE ROLE auth_user LOGIN PASSWORD 'auth_user';
           CREATE SCHEMA app AUTHORIZATION app_user;
           CREATE SCHEMA auth AUTHORIZATION auth_user;
+          CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
           SQL
       - run: npm ci
+      - name: Aplicar migraciones
+        run: npm run migration:run
       - run: npm run test:e2e
 
   semgrep:
